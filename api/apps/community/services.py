@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from apps.catalog.models import Product
@@ -119,3 +121,70 @@ def approve_comment(moderator, comment_id: int) -> Comment:
 def reject_comment(moderator, comment_id: int, reason: str = "") -> Comment:
     """Rejects a pending comment; the optional reason is shown to its author."""
     return _decide(moderator, comment_id, approve=False, reason=reason)
+
+
+# --- reading: who sees which comments ---
+
+
+def _visibility(user, product: Product) -> Q:
+    """Published comments are public. Besides them a logged-in user sees their own comments
+    (pending and rejected ones too); a moderator of the product's category and an admin also
+    see everybody's pending comments, because those are the ones they have to decide on."""
+    visible = Q(status=Comment.Status.PUBLISHED)
+    if user.is_authenticated:
+        visible |= Q(author=user)
+        if product.category_id in managed_category_ids(user):
+            visible |= Q(status=Comment.Status.PENDING)
+    return visible
+
+
+def visible_comments(user, product: Product) -> QuerySet[Comment]:
+    return Comment.objects.filter(product=product).filter(_visibility(user, product))
+
+
+def root_comments(user, product: Product) -> QuerySet[Comment]:
+    """Top-level comments the user may see, newest first (the view paginates this)."""
+    return (
+        visible_comments(user, product)
+        .filter(parent__isnull=True)
+        .select_related("author")
+        .order_by("-created_at", "-id")
+    )
+
+
+def attach_replies(user, product: Product, roots: list[Comment]) -> None:
+    """Sets `visible_replies` (oldest first) on the given comments and on their descendants.
+    One query per level of nesting (2 and 3), no matter how many comments there are; the tree
+    is assembled in memory. The visibility rule is the same at every level."""
+    visibility = _visibility(user, product)  # computed once: it may query the categories
+    level = roots
+    for _ in range(MAX_DEPTH - 1):
+        if not level:
+            break
+        replies_of: dict[int, list[Comment]] = defaultdict(list)
+        replies = (
+            Comment.objects.filter(product=product, parent_id__in=[c.pk for c in level])
+            .filter(visibility)
+            .select_related("author")
+            .order_by("created_at", "id")
+        )
+        for reply in replies:
+            replies_of[reply.parent_id].append(reply)
+        for comment in level:
+            comment.visible_replies = replies_of.get(comment.pk, [])
+        level = [reply for group in replies_of.values() for reply in group]
+    for comment in level:  # the deepest level has no replies
+        comment.visible_replies = []
+
+
+def get_product_for_comments(user, product_id: int) -> Product:
+    """A product whose comments the user may open: published, or a draft of a category they
+    manage. For everybody else a draft does not exist (404), like in the catalog API."""
+    product = (
+        Product.objects.filter(pk=product_id)
+        .filter(Q(is_published=True) | Q(category_id__in=managed_category_ids(user)))
+        .first()
+    )
+    if product is None:
+        raise AppError("PRODUCT_NOT_FOUND", 404)
+    return product
