@@ -73,8 +73,10 @@ def test_unread_filter(login, regular_user):
 
 def test_page_out_of_range_returns_404(login, regular_user):
     make(regular_user)
+    client = login(regular_user)
 
-    response = login(regular_user).get("/notifications?page=2")
+    assert client.get("/notifications?page=1").status_code == 200  # the route itself exists
+    response = client.get("/notifications?page=2")
 
     assert response.status_code == 404
     assert response.json() == {"code": "NOT_FOUND"}
