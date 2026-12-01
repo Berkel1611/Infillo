@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.catalog",
     "apps.notifications",
+    "apps.community",
 ]
 
 # Must be set before the first migrate
