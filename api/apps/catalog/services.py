@@ -193,6 +193,19 @@ def set_category_moderators(category: Category, moderator_ids: list[int]) -> lis
     return category_moderators(category)
 
 
+def moderators_covering(category_id: int) -> list[User]:
+    """Current moderators whose scope includes the category: assigned to it or to any of its
+    ancestors. Used to decide who is told about a comment waiting for approval."""
+    parent_of = _load_parents()  # one query; the walk up the tree happens in memory
+    path: set[int] = set()
+    current: int | None = category_id
+    while current is not None and current not in path:  # `not in path` stops a corrupt cycle
+        path.add(current)
+        current = parent_of.get(current)
+    assigned = CategoryModerator.objects.filter(category_id__in=path).values("moderator_id")
+    return list(_moderators().filter(pk__in=assigned).order_by("username"))  # pk__in: no repeats
+
+
 def managed_category_ids(user) -> set[int]:
     """Categories whose products the user may manage: admin = all, moderator = assigned
     categories and everything below them, anyone else = nothing."""
