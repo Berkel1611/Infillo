@@ -14,6 +14,7 @@ import { RichTextView } from "@/shared/rich-text/RichTextView";
 import { Button } from "@/shared/ui/button";
 
 import { useProduct } from "../hooks";
+import { ProductStatusBadge } from "./ProductStatusBadge";
 import type { ProductDetail as Product } from "../types";
 import { positiveInt } from "../urls";
 import {
@@ -88,11 +89,14 @@ function ProductView({ product }: { product: Product }) {
 
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold">{product.name}</h1>
-        {!product.is_published && (
-          // Drafts are visible only to those who manage the category
-          <span className="w-fit rounded-4xl border px-2 py-0.5 text-xs font-medium">
-            Szkic: widoczny tylko dla zarządzających
-          </span>
+        {product.status !== "published" && (
+          // A draft or a pending product is visible only to those who manage the category
+          <div className="flex flex-wrap items-center gap-2">
+            <ProductStatusBadge status={product.status} />
+            <span className="text-sm text-muted-foreground">
+              Widoczny tylko dla zarządzających
+            </span>
+          </div>
         )}
       </header>
 
@@ -136,7 +140,7 @@ function ProductView({ product }: { product: Product }) {
 
       <ProductComments
         productId={product.id}
-        isPublished={product.is_published}
+        isPublished={product.status === "published"}
       />
     </article>
   );

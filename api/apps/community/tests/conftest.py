@@ -11,4 +11,6 @@ def category(db):
 
 @pytest.fixture
 def product(category):
-    return Product.objects.create(name="Figurka", category=category, is_published=True)
+    return Product.objects.create(
+        name="Figurka", category=category, status=Product.Status.PUBLISHED
+    )

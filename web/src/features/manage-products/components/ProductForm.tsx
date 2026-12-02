@@ -21,12 +21,10 @@ import { applyServerErrors } from "@/shared/api/apply-server-errors";
 import { errorMessage } from "@/shared/api/error-messages";
 import { RichTextEditor } from "@/shared/rich-text/RichTextEditor";
 import { Button } from "@/shared/ui/button";
-import { Checkbox } from "@/shared/ui/checkbox";
 import { FieldGroup } from "@/shared/ui/field";
 import { FormAlert } from "@/shared/ui/form-alert";
 import { FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
-import { Label } from "@/shared/ui/label";
 import { Spinner } from "@/shared/ui/spinner";
 
 import {
@@ -39,6 +37,7 @@ import {
   toFormValues,
   toInput,
 } from "../form";
+import { ProductStatusPanel } from "./ProductStatusPanel";
 import { VariantsEditor } from "./VariantsEditor";
 
 type ProductFormProps = {
@@ -188,31 +187,8 @@ export function ProductForm({ product, categories }: ProductFormProps) {
           />
         </fieldset>
 
-        <Controller
-          control={control}
-          name="is_published"
-          render={({ field }) => (
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="is-published"
-                  aria-describedby="is-published-hint"
-                  checked={field.value}
-                  onCheckedChange={field.onChange}
-                />
-                <Label htmlFor="is-published">Opublikuj produkt</Label>
-              </div>
-              <p
-                id="is-published-hint"
-                className="text-sm text-muted-foreground"
-              >
-                Opublikowany produkt widzą wszyscy. Wymaga opisu i co najmniej
-                jednego wariantu. Szkic widzą tylko osoby, które zarządzają jego
-                kategorią.
-              </p>
-            </div>
-          )}
-        />
+        {/* A new product has no status to change yet: it starts as a draft */}
+        {product && <ProductStatusPanel product={product} />}
 
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={saveProduct.isPending}>

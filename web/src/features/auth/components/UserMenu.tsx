@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CheckmarkBadge01Icon,
   Comment01Icon,
   FolderLibraryIcon,
   Logout01Icon,
@@ -96,6 +97,10 @@ export function UserMenu() {
         )}
         {user.role === "admin" && (
           <>
+            <DropdownMenuItem render={<Link href="/manage/products/pending" />}>
+              <HugeiconsIcon icon={CheckmarkBadge01Icon} aria-hidden />
+              Produkty do akceptacji
+            </DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/admin/categories" />}>
               <HugeiconsIcon icon={FolderLibraryIcon} aria-hidden />
               Kategorie

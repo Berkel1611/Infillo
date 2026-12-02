@@ -16,10 +16,13 @@ from apps.catalog.serializers import (
     ManagedProductRowSerializer,
     ModeratorAssignSerializer,
     ModeratorSerializer,
+    PendingProductRowSerializer,
     ProductDetailSerializer,
     ProductListQuerySerializer,
     ProductRowSerializer,
     ProductWriteSerializer,
+    PublishSerializer,
+    RejectSerializer,
 )
 from apps.catalog.services import (
     build_category_tree,
@@ -28,8 +31,12 @@ from apps.catalog.services import (
     delete_category,
     descendant_ids,
     managed_category_ids,
+    publish_product,
+    reject_product,
     save_product,
     set_category_moderators,
+    submit_product,
+    unpublish_product,
     update_category,
 )
 from apps.core.exceptions import AppError
@@ -97,25 +104,34 @@ class CategoryViewSet(viewsets.GenericViewSet):
         return Response(ModeratorSerializer(moderators, many=True).data)
 
 
+# Actions on one product: all of them look the product up with the visibility rule below
+DETAIL_ACTIONS = ("retrieve", "partial_update", "submit", "publish", "reject", "unpublish")
+
+
 class ProductViewSet(viewsets.GenericViewSet):
     """Public list and detail; creating and editing for moderators (own scope) and admins.
-    There is no DELETE: a product is hidden with is_published=False."""
+    There is no DELETE: a product is taken out of the shop by unpublishing it."""
 
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
             return [AllowAny()]
-        if self.action == "partial_update":
-            return [CanManageProduct()]
+        if self.action in ("partial_update", "submit", "unpublish"):
+            return [CanManageProduct()]  # in scope of the category; the service checks it again
+        if self.action in ("publish", "reject", "pending"):
+            return [IsAdmin()]
         return [IsModeratorOrAdmin()]  # create, managed
 
     def get_queryset(self):
         # select_related / prefetch_related: category and variants for the whole page at once
         queryset = Product.objects.select_related("category").prefetch_related("variants")
-        if self.action in ("retrieve", "partial_update"):
-            # A draft is visible only to those who manage its category; for everybody else it
-            # does not exist (404, not 403), so ids do not reveal unpublished products
+        if self.action == "pending":
+            return queryset.select_related("submitted_by").filter(status=Product.Status.PENDING)
+        if self.action in DETAIL_ACTIONS:
+            # A product that is not published (draft or pending) is visible only to those who
+            # manage its category; for everybody else it does not exist (404, not 403), so ids
+            # do not reveal unpublished products
             managed = managed_category_ids(self.request.user)
-            return queryset.filter(Q(is_published=True) | Q(category_id__in=managed))
+            return queryset.filter(Q(status=Product.Status.PUBLISHED) | Q(category_id__in=managed))
         return queryset
 
     def get_object(self):
@@ -124,7 +140,7 @@ class ProductViewSet(viewsets.GenericViewSet):
         except Http404:
             raise AppError("PRODUCT_NOT_FOUND", 404) from None
 
-    def _page(self, queryset, serializer_class) -> Response:
+    def _page(self, queryset, serializer_class, ordering: tuple[str, ...] = ("-id",)) -> Response:
         params = ProductListQuerySerializer(data=self.request.query_params)
         params.is_valid(raise_exception=True)
         if (category_id := params.validated_data.get("category")) is not None:
@@ -133,17 +149,19 @@ class ProductViewSet(viewsets.GenericViewSet):
             queryset = queryset.filter(category_id__in={category_id} | descendant_ids(category_id))
         if search := params.validated_data.get("search"):
             queryset = queryset.filter(name__icontains=search)
-        queryset = queryset.annotate(price_from=Min("variants__price")).order_by("-id")
+        queryset = queryset.annotate(price_from=Min("variants__price")).order_by(*ordering)
 
         page = self.paginate_queryset(queryset)
         return self.get_paginated_response(serializer_class(page, many=True).data)
 
     def list(self, request: Request) -> Response:
-        return self._page(self.get_queryset().filter(is_published=True), ProductRowSerializer)
+        return self._page(
+            self.get_queryset().filter(status=Product.Status.PUBLISHED), ProductRowSerializer
+        )
 
     @action(detail=False, methods=["get"])
     def managed(self, request: Request) -> Response:
-        """Products in the user's scope, drafts included."""
+        """Products in the user's scope, whatever their status."""
         queryset = self.get_queryset().filter(category_id__in=managed_category_ids(request.user))
         return self._page(queryset, ManagedProductRowSerializer)
 
@@ -169,3 +187,41 @@ class ProductViewSet(viewsets.GenericViewSet):
         serializer.is_valid(raise_exception=True)
         product = save_product(request.user, data=serializer.validated_data, product=product)
         return self._detail(product)
+
+    # --- approval: status changes; the rules live in services.py, the view only wires them ---
+
+    def _transition(self, service, *args) -> Response:
+        product = self.get_object()  # 404 for a stranger, 403 CATEGORY_NOT_MANAGED out of scope
+        return self._detail(service(self.request.user, product.pk, *args))
+
+    @action(detail=True, methods=["post"])
+    def submit(self, request: Request, *args, **kwargs) -> Response:
+        """Moderator: draft -> pending (waits for an admin)."""
+        return self._transition(submit_product)
+
+    @action(detail=True, methods=["post"])
+    def publish(self, request: Request, *args, **kwargs) -> Response:
+        """Admin: pending or draft -> published; optional `expected_status` guards a decision
+        made on a stale list (409 PRODUCT_STATUS_CHANGED)."""
+        serializer = PublishSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._transition(publish_product, serializer.validated_data.get("expected_status"))
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request: Request, *args, **kwargs) -> Response:
+        """Admin: pending -> draft, with an optional reason."""
+        serializer = RejectSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._transition(reject_product, serializer.validated_data.get("reason", ""))
+
+    @action(detail=True, methods=["post"])
+    def unpublish(self, request: Request, *args, **kwargs) -> Response:
+        """Moderator (in scope) or admin: published -> draft."""
+        return self._transition(unpublish_product)
+
+    @action(detail=False, methods=["get"])
+    def pending(self, request: Request) -> Response:
+        """Admin's queue: products waiting for approval, the oldest submission first."""
+        return self._page(
+            self.get_queryset(), PendingProductRowSerializer, ordering=("submitted_at", "id")
+        )

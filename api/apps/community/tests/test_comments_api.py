@@ -91,7 +91,7 @@ def test_product_without_comments_returns_empty_page(product):
 
 
 def test_draft_product_returns_404_for_guest(product):
-    product.is_published = False
+    product.status = Product.Status.DRAFT
     product.save()
 
     response = APIClient().get(url_for(product))
@@ -224,7 +224,7 @@ def test_post_accepts_exactly_2000_characters(login, product, regular_user):
 
 
 def test_post_on_draft_by_manager_returns_product_not_published(login, product, administrator):
-    product.is_published = False
+    product.status = Product.Status.DRAFT
     product.save()
 
     response = post(login(administrator), product, body="Hej")
@@ -234,7 +234,7 @@ def test_post_on_draft_by_manager_returns_product_not_published(login, product, 
 
 
 def test_post_on_draft_by_regular_user_returns_not_found(login, product, regular_user):
-    product.is_published = False
+    product.status = Product.Status.DRAFT
     product.save()
 
     response = post(login(regular_user), product, body="Hej")
@@ -275,7 +275,7 @@ def test_unknown_parent_returns_invalid_parent(login, product, regular_user):
 
 
 def test_parent_from_other_product_returns_invalid_parent(login, product, category, regular_user):
-    other = Product.objects.create(name="Inny", category=category, is_published=True)
+    other = Product.objects.create(name="Inny", category=category, status=Product.Status.PUBLISHED)
     foreign = make_comment(other, regular_user)
 
     response = post(login(regular_user), product, body="Hej", parent_id=foreign.pk)

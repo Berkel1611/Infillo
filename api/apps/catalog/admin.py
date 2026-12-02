@@ -12,7 +12,7 @@ class ProductVariantInline(admin.TabularInline):
 class ProductAdmin(admin.ModelAdmin):
     """Developer tool only: the graded management screens live in the Next.js frontend."""
 
-    list_display = ("name", "category", "is_published")
+    list_display = ("name", "category", "status")
     inlines = [ProductVariantInline]
 
 

@@ -53,13 +53,31 @@ export type ProductRow = {
   availability: Availability;
 };
 
-export type ManagedProductRow = ProductRow & { is_published: boolean };
+/** Where a product is on its way to the shop: only "published" is visible to everybody. */
+export type ProductStatus = "draft" | "pending" | "published";
+
+/** The same limit as the API (RejectSerializer: 300 characters after trimming). */
+export const PRODUCT_REJECTION_REASON_MAX_LENGTH = 300;
+
+export type ManagedProductRow = ProductRow & {
+  status: ProductStatus;
+  rejection_reason: string;
+};
+
+/** A row of the admin's queue (GET /products/pending). */
+export type PendingProduct = ManagedProductRow & {
+  submitted_at: string | null;
+  /** null when the account of the submitter was deleted. */
+  submitted_by: { id: number; username: string } | null;
+};
 
 export type ProductDetail = {
   id: number;
   name: string;
   description: JSONContent;
-  is_published: boolean;
+  status: ProductStatus;
+  /** Only a draft that was sent back carries a reason. */
+  rejection_reason: string;
   category: CategoryRef;
   /** From the root down to the product's category. */
   category_path: CategoryRef[];
@@ -90,6 +108,5 @@ export type ProductInput = {
   name: string;
   description?: JSONContent;
   category_id: number;
-  is_published?: boolean;
   variants?: VariantInput[];
 };

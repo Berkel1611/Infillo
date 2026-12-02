@@ -91,7 +91,9 @@ def test_admin_sees_pending_of_others(product, administrator, regular_user):
 
 
 def test_other_products_comments_are_not_visible(product, category, regular_user):
-    other_product = Product.objects.create(name="Inny", category=category, is_published=True)
+    other_product = Product.objects.create(
+        name="Inny", category=category, status=Product.Status.PUBLISHED
+    )
     make_comment(other_product, regular_user, status=PUBLISHED)
 
     assert ids(visible_comments(regular_user, product)) == set()
@@ -191,7 +193,7 @@ def test_published_product_found_for_guest(product):
 
 
 def test_draft_product_hidden_from_guest_visible_to_manager(product, scoped_moderator):
-    product.is_published = False
+    product.status = Product.Status.DRAFT
     product.save()
 
     with pytest.raises(AppError) as excinfo:

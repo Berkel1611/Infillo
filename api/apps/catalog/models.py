@@ -63,12 +63,40 @@ class Product(models.Model):
     name = models.CharField(max_length=200)
     description = models.JSONField(default=empty_description)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
-    is_published = models.BooleanField(default=False)
+
+    class Status(models.TextChoices):
+        """Where a product is on its way to the shop. Stored as plain text; the transitions
+        between the values live in status_machine.py, not here."""
+
+        DRAFT = "draft"
+        PENDING = "pending"
+        PUBLISHED = "published"
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    # Why an admin sent the product back; only a draft may carry it (see the constraint below)
+    rejection_reason = models.CharField(max_length=300, blank=True)
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",  # no reverse accessor needed on the user
+    )
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(status="draft") | models.Q(rejection_reason=""),
+                name="product_rejection_reason_only_in_draft",
+            )
+        ]
 
     def __str__(self):
         return self.name

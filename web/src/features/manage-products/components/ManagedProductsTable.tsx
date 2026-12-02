@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 import { AvailabilityBadge } from "@/features/catalog/components/AvailabilityBadge";
+import { ProductStatusBadge } from "@/features/catalog/components/ProductStatusBadge";
 import { formatPrice } from "@/features/catalog/availability";
 import type { ManagedProductRow } from "@/features/catalog/types";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import {
   Table,
@@ -14,15 +14,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/table";
-
-/** The status is a word, not only a color: a draft is "Szkic". */
-function StatusBadge({ published }: { published: boolean }) {
-  return (
-    <Badge variant={published ? "secondary" : "outline"}>
-      {published ? "Opublikowany" : "Szkic"}
-    </Badge>
-  );
-}
 
 function EditLink({ product }: { product: ManagedProductRow }) {
   return (
@@ -73,7 +64,7 @@ export function ManagedProductsTable({
                   <AvailabilityBadge availability={product.availability} />
                 </TableCell>
                 <TableCell>
-                  <StatusBadge published={product.is_published} />
+                  <ProductStatusBadge status={product.status} />
                 </TableCell>
                 <TableCell>
                   <EditLink product={product} />
@@ -97,7 +88,7 @@ export function ManagedProductsTable({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge published={product.is_published} />
+              <ProductStatusBadge status={product.status} />
               <AvailabilityBadge availability={product.availability} />
             </div>
             <EditLink product={product} />

@@ -23,6 +23,18 @@ function commentHref(params: Notification["params"]): string {
   return id === null ? "/products" : `/products/${id}#comments`;
 }
 
+// ` „Name”` after the word "produkt", or nothing when the snapshot has no name
+function quotedName(params: Notification["params"]): string {
+  const name = text(params, "product_name");
+  return name === null ? "" : ` „${name}”`;
+}
+
+// A product page for managers (any status) or the public one; the list when the id is missing
+function manageHref(params: Notification["params"]): string {
+  const id = productId(params);
+  return id === null ? "/manage/products" : `/manage/products/${id}`;
+}
+
 /** The sentence and the target of a notification. The API sends codes, so the Polish wording
  *  lives here; unknown codes (a newer API) still get a harmless default. */
 export function describeNotification(n: Notification): Description {
@@ -60,6 +72,30 @@ export function describeNotification(n: Notification): Description {
             ? "Przydzielono Ci nową kategorię."
             : `Przydzielono Ci kategorię „${name}”.`,
         href: "/manage/products",
+      };
+    }
+    case "PRODUCT_SUBMITTED":
+      return {
+        text: `Produkt${quotedName(params)} czeka na akceptację.${actor === null ? "" : ` Zgłosił: ${actor}.`}`,
+        href: "/manage/products/pending",
+      };
+    case "PRODUCT_UNPUBLISHED":
+      return {
+        text: `${actor === null ? "Moderator" : `Moderator ${actor}`} zdjął z publikacji produkt${quotedName(params)}.`,
+        href: manageHref(params),
+      };
+    case "PRODUCT_APPROVED": {
+      const id = productId(params);
+      return {
+        text: `Twój produkt${quotedName(params)} został opublikowany.`,
+        href: id === null ? "/products" : `/products/${id}`,
+      };
+    }
+    case "PRODUCT_REJECTED": {
+      const reason = text(params, "reason");
+      return {
+        text: `Twój produkt${quotedName(params)} został odrzucony.${reason === null ? "" : ` Powód: ${reason}`}`,
+        href: manageHref(params),
       };
     }
     case "ROLE_CHANGED": {

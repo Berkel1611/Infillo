@@ -28,7 +28,6 @@ export type ProductFormValues = {
   name: string;
   category_id: string;
   description: JSONContent | null;
-  is_published: boolean;
   variants: VariantFields[];
 };
 
@@ -47,7 +46,6 @@ export function toFormValues(product?: ProductDetail): ProductFormValues {
       name: "",
       category_id: "",
       description: null,
-      is_published: false,
       variants: [emptyVariant()],
     };
   }
@@ -55,7 +53,6 @@ export function toFormValues(product?: ProductDetail): ProductFormValues {
     name: product.name,
     category_id: String(product.category.id),
     description: product.description,
-    is_published: product.is_published,
     variants: product.variants.map((variant) => ({
       variantId: variant.id,
       color: variant.color,
@@ -76,7 +73,6 @@ export function toInput(values: ProductFormValues): ProductInput {
     ...(values.description && {
       description: normalizeDocument(values.description),
     }),
-    is_published: values.is_published,
     variants: values.variants.map((row): VariantInput => ({
       ...(row.variantId !== undefined && { id: row.variantId }),
       color: row.color.trim(),
@@ -117,7 +113,6 @@ export function serverFieldNames(
     "name",
     "category_id",
     "description",
-    "is_published",
     "variants",
     ...Array.from({ length: variantCount }, (_, index) =>
       rowFields.map(
