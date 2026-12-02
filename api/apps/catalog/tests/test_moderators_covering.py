@@ -79,6 +79,16 @@ def test_user_who_lost_moderator_role_excluded():
     assert moderators_covering(category.pk) == []
 
 
+def test_blocked_moderator_excluded():
+    category = make("Dom")
+    anna = make_moderator("anna")
+    assign(category, anna, make_moderator("bartek"))
+    anna.is_active = False  # a blocked account cannot decide anything
+    anna.save()
+
+    assert usernames(moderators_covering(category.pk)) == ["bartek"]
+
+
 def test_admin_never_listed(administrator):
     category = make("Dom")
     assign(category, administrator)

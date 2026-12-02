@@ -161,6 +161,18 @@ def test_submitted_notifies_admins_when_no_moderator_covers(
     assert recipients("COMMENT_SUBMITTED") == {"admin"}
 
 
+def test_submitted_notifies_admins_when_the_only_covering_moderator_is_blocked(
+    product, regular_user, moderator, administrator
+):
+    CategoryModerator.objects.create(category=product.category, moderator=moderator)
+    moderator.is_active = False
+    moderator.save()
+
+    create_comment(regular_user, product, body="Hej")
+
+    assert recipients("COMMENT_SUBMITTED") == {"admin"}
+
+
 def test_published_comment_does_not_create_submitted_notification(product, administrator):
     create_comment(administrator, product, body="Hej")
 

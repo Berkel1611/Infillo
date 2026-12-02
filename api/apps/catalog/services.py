@@ -218,7 +218,10 @@ def moderators_covering(category_id: int) -> list[User]:
         path.add(current)
         current = parent_of.get(current)
     assigned = CategoryModerator.objects.filter(category_id__in=path).values("moderator_id")
-    return list(_moderators().filter(pk__in=assigned).order_by("username"))  # pk__in: no repeats
+    # is_active: a blocked moderator cannot decide, so telling them would only hide the comment
+    # from the admins, who take over when nobody is left (see community.services.create_comment)
+    covering = _moderators().filter(pk__in=assigned, is_active=True)  # pk__in: no repeats
+    return list(covering.order_by("username"))
 
 
 def managed_category_ids(user) -> set[int]:
