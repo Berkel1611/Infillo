@@ -22,7 +22,7 @@ from apps.catalog.rich_text import is_empty_description
 from apps.catalog.status_machine import Action, target_status
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
-from apps.notifications.services import notify_many
+from apps.notifications.services import notify, notify_many
 
 User = get_user_model()
 
@@ -390,6 +390,38 @@ def _locked_product(product_id: int) -> Product:
     return product
 
 
+def _active_admins():
+    """Admins who can still act on a notification: blocked accounts are skipped."""
+    return User.objects.filter(is_superuser=True, is_active=True)
+
+
+def _notify_transition(actor, product: Product, action: Action, previous_status: str) -> None:
+    """Tells the right people about a status change. Called inside the transaction of the change,
+    so a rollback takes the notifications with it."""
+    params = {"product_id": product.pk, "product_name": product.name}
+    if action is Action.SUBMIT:
+        notify_many(
+            _active_admins(), Kind.PRODUCT_SUBMITTED, **params, actor_username=actor.username
+        )
+    elif action is Action.UNPUBLISH and actor.role != ROLE_ADMIN:
+        # an admin taking a product down does not need to tell the admins
+        notify_many(
+            _active_admins(), Kind.PRODUCT_UNPUBLISHED, **params, actor_username=actor.username
+        )
+    elif action is Action.PUBLISH and previous_status == Product.Status.PENDING:
+        # only the answer to a submission; a direct publish of a draft is nobody's "approval"
+        _notify_submitter(product, Kind.PRODUCT_APPROVED, **params)
+    elif action is Action.REJECT:
+        reason = {"reason": product.rejection_reason} if product.rejection_reason else {}
+        _notify_submitter(product, Kind.PRODUCT_REJECTED, **params, **reason)
+
+
+def _notify_submitter(product: Product, kind: Kind, **params: Any) -> None:
+    submitter = product.submitted_by  # None when that account was deleted (SET_NULL)
+    if submitter is not None and submitter.is_active:
+        notify(submitter, kind, **params)
+
+
 def _change_status(
     user, product_id: int, action: Action, *, admin_only: bool = False, **changes: Any
 ) -> Product:
@@ -405,7 +437,8 @@ def _change_status(
         elif product.category_id not in managed_category_ids(user):
             raise AppError("CATEGORY_NOT_MANAGED", 403)
 
-        new_status = target_status(action, product.status)
+        previous_status = product.status
+        new_status = target_status(action, previous_status)
         if new_status != Product.Status.DRAFT:
             check_publishable(
                 variant_count=product.variants.count(), description=product.description
@@ -416,6 +449,7 @@ def _change_status(
             setattr(product, name, value)
         # updated_at is listed too: auto_now only fires for the fields that are saved
         product.save(update_fields=["status", *changes, "updated_at"])
+        _notify_transition(user, product, action, previous_status)
     return product
 
 

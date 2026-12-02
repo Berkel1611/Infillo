@@ -11,3 +11,7 @@ class Kind(StrEnum):
     COMMENT_REPLY = "COMMENT_REPLY"  # someone replied to your (published) comment
     CATEGORY_ASSIGNED = "CATEGORY_ASSIGNED"  # an administrator gave a moderator a category
     ROLE_CHANGED = "ROLE_CHANGED"
+    PRODUCT_SUBMITTED = "PRODUCT_SUBMITTED"  # a product waits for an admin's approval
+    PRODUCT_UNPUBLISHED = "PRODUCT_UNPUBLISHED"  # a moderator took a product down
+    PRODUCT_APPROVED = "PRODUCT_APPROVED"  # to the moderator who submitted it
+    PRODUCT_REJECTED = "PRODUCT_REJECTED"  # same, with the reason
