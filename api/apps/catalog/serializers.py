@@ -120,6 +120,13 @@ class ProductWriteSerializer(serializers.Serializer):
         return items
 
 
+class RejectSerializer(serializers.Serializer):
+    """Input of POST /products/{id}/reject. CharField trims first, so the limit counts the
+    characters that are stored; it also refuses the NUL character, which PostgreSQL rejects."""
+
+    reason = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
 class ProductListQuerySerializer(serializers.Serializer):
     """Query string of GET /products and /products/managed (?category=&search=)."""
 
@@ -171,6 +178,18 @@ class ProductRowSerializer(serializers.Serializer):
 class ManagedProductRowSerializer(ProductRowSerializer):
     status = serializers.CharField()
     rejection_reason = serializers.CharField()
+
+
+class PendingProductRowSerializer(ManagedProductRowSerializer):
+    """A row of the admin's queue GET /products/pending. `submitted_by` comes from
+    select_related in the view (one query for the page)."""
+
+    submitted_at = serializers.DateTimeField(allow_null=True)
+    submitted_by = serializers.SerializerMethodField()
+
+    def get_submitted_by(self, product) -> dict | None:
+        user = product.submitted_by  # None after the account was deleted (SET_NULL)
+        return None if user is None else {"id": user.pk, "username": user.username}
 
 
 class ProductDetailSerializer(serializers.Serializer):
