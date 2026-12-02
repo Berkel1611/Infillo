@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 
 import { useCurrentUser } from "@/features/auth/hooks";
+import { notificationKeys } from "@/features/notifications/hooks";
 
 import { commentsApi } from "./api";
 import type { CommentInput } from "./types";
@@ -14,6 +15,7 @@ import type { CommentInput } from "./types";
 export const commentKeys = {
   all: ["comments"] as const,
   product: (productId: number) => ["comments", productId] as const,
+  pending: (page: number) => ["comments", "pending", page] as const,
   list: (productId: number, viewerId: number | null, page: number) =>
     ["comments", productId, viewerId, page] as const,
 };
@@ -31,6 +33,44 @@ export function useComments(productId: number, page: number) {
     enabled: !userPending,
     // The previous page stays on screen while the next one loads
     placeholderData: keepPreviousData,
+  });
+}
+
+export function usePendingComments(page: number) {
+  return useQuery({
+    queryKey: commentKeys.pending(page),
+    queryFn: () => commentsApi.pending(page),
+    placeholderData: keepPreviousData,
+  });
+}
+
+// A decision changes the comment lists (it leaves the queue, it becomes public) and sends a
+// notification to the author, so both are refreshed. onSettled, not onSuccess: after an error
+// such as COMMENT_NOT_PENDING (someone else decided first) the list is stale too.
+// The returned promise keeps the mutation pending until the data is fresh.
+function useRefreshAfterDecision() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: commentKeys.all }),
+      queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
+    ]);
+}
+
+export function useApproveComment() {
+  const refresh = useRefreshAfterDecision();
+  return useMutation({
+    mutationFn: (id: number) => commentsApi.approve(id),
+    onSettled: refresh,
+  });
+}
+
+export function useRejectComment() {
+  const refresh = useRefreshAfterDecision();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: number; reason: string }) =>
+      commentsApi.reject(id, reason),
+    onSettled: refresh,
   });
 }
 

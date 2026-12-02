@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  Comment01Icon,
   FolderLibraryIcon,
   Logout01Icon,
+  Notification01Icon,
   Package01Icon,
   ShieldUserIcon,
   UserSettings01Icon,
@@ -76,11 +78,21 @@ export function UserMenu() {
           <HugeiconsIcon icon={UserSettings01Icon} aria-hidden />
           Konto
         </DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/notifications" />}>
+          <HugeiconsIcon icon={Notification01Icon} aria-hidden />
+          Powiadomienia
+        </DropdownMenuItem>
         {(user.role === "moderator" || user.role === "admin") && (
-          <DropdownMenuItem render={<Link href="/manage/products" />}>
-            <HugeiconsIcon icon={Package01Icon} aria-hidden />
-            Moje produkty
-          </DropdownMenuItem>
+          <>
+            <DropdownMenuItem render={<Link href="/manage/products" />}>
+              <HugeiconsIcon icon={Package01Icon} aria-hidden />
+              Moje produkty
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/manage/comments" />}>
+              <HugeiconsIcon icon={Comment01Icon} aria-hidden />
+              Komentarze do akceptacji
+            </DropdownMenuItem>
+          </>
         )}
         {user.role === "admin" && (
           <>

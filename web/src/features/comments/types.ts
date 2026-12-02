@@ -20,6 +20,17 @@ export type Comment = {
   created_at: string;
 };
 
+export const REJECTION_REASON_MAX_LENGTH = 300; // same as the API (REASON_MAX_LENGTH)
+
+/** The API's PendingCommentSerializer: a row of the moderator's list. */
+export type PendingComment = {
+  id: number;
+  body: string;
+  created_at: string;
+  author: CommentAuthor | null;
+  product: { id: number; name: string };
+};
+
 export type CommentInput = {
   body: string;
   parent_id?: number | null;
