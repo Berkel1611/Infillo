@@ -11,6 +11,7 @@ from apps.catalog.services import (
     set_category_moderators,
 )
 from apps.core.exceptions import AppError
+from apps.notifications.models import Notification
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -195,3 +196,64 @@ def test_managed_returns_flat_scope(login, administrator, moderator):
 
     as_admin = login(administrator).get("/categories/managed")
     assert [item["name"] for item in as_admin.json()] == ["Dom", "Figurki", "Organizery"]
+
+
+# --- notifications: CATEGORY_ASSIGNED ---
+
+
+def assigned_notifications(user):
+    return list(Notification.objects.filter(recipient=user, kind="CATEGORY_ASSIGNED"))
+
+
+def test_set_notifies_only_newly_added_moderators():
+    category = make("Dom")
+    old, new = make_moderator("anna"), make_moderator("bartek")
+    assign(category, old)
+
+    set_category_moderators(category, [old.id, new.id])
+
+    assert assigned_notifications(old) == []  # was already assigned
+    (notification,) = assigned_notifications(new)
+    assert notification.params == {"category_id": category.pk, "category_name": "Dom"}
+
+
+def test_set_does_not_notify_again_when_nothing_changed():
+    category = make("Dom")
+    moderator = make_moderator("anna")
+
+    set_category_moderators(category, [moderator.id])
+    set_category_moderators(category, [moderator.id])
+
+    assert len(assigned_notifications(moderator)) == 1
+
+
+def test_set_does_not_notify_removed_moderators():
+    category = make("Dom")
+    moderator = make_moderator("anna")
+    assign(category, moderator)
+
+    set_category_moderators(category, [])
+
+    assert Notification.objects.count() == 0
+
+
+def test_failed_set_creates_no_notifications(regular_user):
+    category = make("Dom")
+    moderator = make_moderator("anna")
+
+    with pytest.raises(AppError):
+        set_category_moderators(category, [moderator.id, regular_user.id])
+
+    assert Notification.objects.count() == 0
+
+
+def test_put_moderators_notifies_through_the_api(login, administrator):
+    category = make("Dom")
+    moderator = make_moderator("anna")
+
+    response = login(administrator).put(
+        f"/categories/{category.pk}/moderators", {"moderator_ids": [moderator.id]}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert len(assigned_notifications(moderator)) == 1

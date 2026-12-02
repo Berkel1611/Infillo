@@ -4,6 +4,7 @@ from django.contrib.auth.models import Group
 from rest_framework.test import APIClient
 
 from apps.accounts.models import MODERATORS_GROUP
+from apps.notifications.models import Notification
 
 User = get_user_model()
 
@@ -248,3 +249,41 @@ def test_other_methods_on_a_user_are_not_allowed(login, regular_user, administra
     assert client.get(path).status_code == 405
     assert client.put(path, {"role": "moderator"}, format="json").status_code == 405
     assert client.delete(path).status_code == 405
+
+
+# --- notifications: ROLE_CHANGED ---
+
+
+def role_notifications(user):
+    return list(Notification.objects.filter(recipient=user, kind="ROLE_CHANGED"))
+
+
+def test_granting_moderator_notifies_the_user(login, regular_user, administrator) -> None:
+    login(administrator).patch(f"/users/{regular_user.id}", {"role": "moderator"}, format="json")
+
+    (notification,) = role_notifications(regular_user)
+    assert notification.params == {"role": "moderator"}
+
+
+def test_revoking_moderator_notifies_the_user(login, moderator, administrator) -> None:
+    login(administrator).patch(f"/users/{moderator.id}", {"role": "user"}, format="json")
+
+    (notification,) = role_notifications(moderator)
+    assert notification.params == {"role": "user"}
+
+
+def test_repeating_the_same_role_does_not_notify(
+    login, regular_user, moderator, administrator
+) -> None:
+    client = login(administrator)
+
+    client.patch(f"/users/{moderator.id}", {"role": "moderator"}, format="json")  # already one
+    client.patch(f"/users/{regular_user.id}", {"role": "user"}, format="json")  # already one
+
+    assert Notification.objects.count() == 0
+
+
+def test_block_only_patch_does_not_notify(login, regular_user, administrator) -> None:
+    login(administrator).patch(f"/users/{regular_user.id}", {"is_active": False}, format="json")
+
+    assert Notification.objects.count() == 0

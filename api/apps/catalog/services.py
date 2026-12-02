@@ -20,6 +20,8 @@ from apps.catalog.models import (
 )
 from apps.catalog.rich_text import is_empty_description
 from apps.core.exceptions import AppError
+from apps.notifications.kinds import Kind
+from apps.notifications.services import notify_many
 
 User = get_user_model()
 
@@ -183,12 +185,25 @@ def set_category_moderators(category: Category, moderator_ids: list[int]) -> lis
         raise AppError("USER_NOT_MODERATOR", 400)
 
     with transaction.atomic():  # either the whole new set is saved or nothing changes
+        already = set(
+            CategoryModerator.objects.filter(category=category).values_list(
+                "moderator_id", flat=True
+            )
+        )
         CategoryModerator.objects.filter(category=category).exclude(
             moderator_id__in=wanted
         ).delete()
         CategoryModerator.objects.bulk_create(
             [CategoryModerator(category=category, moderator_id=pk) for pk in wanted],
             ignore_conflicts=True,  # rows that already exist stay as they are
+        )
+        # Only the newly added ones hear about it; inside the transaction, so a rollback
+        # takes the notifications with it
+        notify_many(
+            User.objects.filter(pk__in=wanted - already),
+            Kind.CATEGORY_ASSIGNED,
+            category_id=category.pk,
+            category_name=category.name,
         )
     return category_moderators(category)
 
