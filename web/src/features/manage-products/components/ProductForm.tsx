@@ -37,6 +37,7 @@ import {
   toFormValues,
   toInput,
 } from "../form";
+import { ProductStatusPanel } from "./ProductStatusPanel";
 import { VariantsEditor } from "./VariantsEditor";
 
 type ProductFormProps = {
@@ -185,6 +186,9 @@ export function ProductForm({ product, categories }: ProductFormProps) {
             }}
           />
         </fieldset>
+
+        {/* A new product has no status to change yet: it starts as a draft */}
+        {product && <ProductStatusPanel product={product} />}
 
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={saveProduct.isPending}>

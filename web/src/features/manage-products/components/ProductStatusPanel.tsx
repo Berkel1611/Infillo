@@ -1,0 +1,195 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+
+import { useCurrentUser } from "@/features/auth/hooks";
+import {
+  usePublishProduct,
+  useSubmitProduct,
+  useUnpublishProduct,
+} from "@/features/catalog/hooks";
+import type { ProductDetail, ProductStatus } from "@/features/catalog/types";
+import { errorMessage } from "@/shared/api/error-messages";
+import { Button } from "@/shared/ui/button";
+import { Spinner } from "@/shared/ui/spinner";
+
+import { RejectProductDialog } from "./RejectProductDialog";
+
+// The status is always a word: colour is never the only carrier of information (W-OG-2)
+const statusText: Record<ProductStatus, { label: string; hint: string }> = {
+  draft: {
+    label: "Szkic",
+    hint: "Szkic widzą tylko osoby, które zarządzają kategorią produktu.",
+  },
+  pending: {
+    label: "Oczekuje na akceptację",
+    hint: "Administrator zdecyduje, czy produkt trafi do sklepu. Do tego czasu nie widzą go klienci.",
+  },
+  published: {
+    label: "Opublikowany",
+    hint: "Produkt widzą wszyscy. Zmiany zapisane w formularzu działają od razu.",
+  },
+};
+
+/** The status of an existing product and the buttons that change it. Moderators submit a draft
+ *  and take a published product down; administrators publish, reject and take down. The server
+ *  checks every one of these again, so hiding a button here is only a convenience. */
+export function ProductStatusPanel({ product }: { product: ProductDetail }) {
+  const { data: user } = useCurrentUser();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const rejectOpener = useRef<HTMLElement | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const submit = useSubmitProduct();
+  const publish = usePublishProduct();
+  const unpublish = useUnpublishProduct();
+
+  const role = user?.role;
+  if (role !== "moderator" && role !== "admin") {
+    return null;
+  }
+  const isAdmin = role === "admin";
+  const { status } = product;
+  const busy = submit.isPending || publish.isPending || unpublish.isPending;
+
+  // The button that was pressed often disappears (the status changed). Without this the focus
+  // would fall to <body>; after an error the button stays and so does the focus.
+  function focusHeadingIfGone(button: HTMLElement) {
+    if (!button.isConnected) {
+      heading.current?.focus();
+    }
+  }
+
+  function change(
+    mutation: typeof submit | typeof publish | typeof unpublish,
+    success: string,
+    button: HTMLElement,
+  ) {
+    mutation.mutate(product.id, {
+      onSuccess: () => {
+        toast.success(success);
+        focusHeadingIfGone(button);
+      },
+      onError: (error) => {
+        toast.error(errorMessage(error));
+        focusHeadingIfGone(button);
+      },
+    });
+  }
+
+  const text = statusText[status];
+  const canSubmit = !isAdmin && status === "draft";
+  const canPublish = isAdmin && status !== "published";
+  const canReject = isAdmin && status === "pending";
+  const canUnpublish = status === "published";
+
+  return (
+    <section
+      aria-labelledby="product-status-heading"
+      className="flex flex-col gap-3 rounded-2xl border bg-card p-4"
+    >
+      <h2
+        id="product-status-heading"
+        ref={heading}
+        tabIndex={-1}
+        className="text-base font-medium outline-none"
+      >
+        Status: {text.label}
+      </h2>
+      <p className="text-sm text-muted-foreground">{text.hint}</p>
+
+      {status === "draft" && product.rejection_reason !== "" && (
+        <p className="text-sm">
+          Ostatnie zgłoszenie zostało odrzucone. Powód:{" "}
+          <span className="[overflow-wrap:anywhere] break-words">
+            {product.rejection_reason}
+          </span>
+        </p>
+      )}
+
+      {!isAdmin && status === "pending" && (
+        <p className="text-sm text-muted-foreground">
+          Możesz nadal poprawiać produkt, zanim administrator zdecyduje.
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {canSubmit && (
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={(event) =>
+              change(
+                submit,
+                "Produkt zgłoszony do akceptacji.",
+                event.currentTarget,
+              )
+            }
+          >
+            {submit.isPending && <Spinner data-icon="inline-start" />}
+            Zgłoś do akceptacji
+          </Button>
+        )}
+        {canPublish && (
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={(event) =>
+              change(publish, "Produkt opublikowany.", event.currentTarget)
+            }
+          >
+            {publish.isPending && <Spinner data-icon="inline-start" />}
+            Opublikuj
+          </Button>
+        )}
+        {canReject && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={(event) => {
+              rejectOpener.current = event.currentTarget;
+              setRejecting(true);
+            }}
+          >
+            Odrzuć…
+          </Button>
+        )}
+        {canUnpublish && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={(event) =>
+              change(
+                unpublish,
+                "Produkt zdjęty z publikacji.",
+                event.currentTarget,
+              )
+            }
+          >
+            {unpublish.isPending && <Spinner data-icon="inline-start" />}
+            Zdejmij z publikacji
+          </Button>
+        )}
+      </div>
+
+      {(canSubmit || canPublish || canUnpublish) && (
+        <p className="text-sm text-muted-foreground">
+          Zmiana statusu dotyczy zapisanej wersji produktu. Najpierw zapisz
+          zmiany w formularzu.
+        </p>
+      )}
+
+      <RejectProductDialog
+        product={rejecting ? { id: product.id, name: product.name } : null}
+        returnFocusTo={rejectOpener}
+        onClose={() => setRejecting(false)}
+        onRejected={() => {
+          setRejecting(false);
+          heading.current?.focus();
+        }}
+      />
+    </section>
+  );
+}
