@@ -87,3 +87,34 @@ def test_defaults_and_reverse_names():
     assert list(product.category.products.all()) == [product]
     assert list(product.variants.all()) == [variant]
     assert variant.price == Decimal("49.00")
+
+
+def test_new_product_defaults_to_draft():
+    product = make_product()
+    product.refresh_from_db()
+
+    assert product.status == Product.Status.DRAFT == "draft"
+    assert product.rejection_reason == ""
+    assert product.submitted_by is None
+    assert product.submitted_at is None and product.reviewed_at is None
+
+
+@pytest.mark.parametrize("status", [Product.Status.PENDING, Product.Status.PUBLISHED])
+def test_rejection_reason_not_allowed_outside_draft(status):
+    with pytest.raises(IntegrityError), transaction.atomic():
+        make_product(status=status, rejection_reason="Za mało zdjęć")
+
+
+def test_rejection_reason_allowed_in_draft():
+    product = make_product(status=Product.Status.DRAFT, rejection_reason="Za mało zdjęć")
+    product.refresh_from_db()
+    assert product.rejection_reason == "Za mało zdjęć"
+
+
+def test_submitted_by_set_null_when_user_deleted(regular_user):
+    product = make_product(submitted_by=regular_user)
+
+    regular_user.delete()
+
+    product.refresh_from_db()
+    assert product.submitted_by is None
