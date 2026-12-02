@@ -27,6 +27,12 @@ export function SessionExpiryListener() {
         return; // not a lost session, or already shown as logged out
       }
       queryClient.setQueryData(currentUserKey, null);
+      // Everything else cached belongs to the lost session (notifications, the moderation
+      // queue, the address). Without this the next person who logs in on this tab would see it
+      // for up to staleTime (60 s). Logging out reloads the page; an expired session does not
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== currentUserKey[0],
+      });
       toast.info("Sesja wygasła. Zaloguj się ponownie.");
     };
 
