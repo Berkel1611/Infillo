@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
+import { ProductComments } from "@/features/comments/components/ProductComments";
 import { ApiError } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 import { PageMessage, PageSpinner } from "@/shared/layout/page-states";
@@ -132,6 +133,11 @@ function ProductView({ product }: { product: Product }) {
           )}
         </section>
       </div>
+
+      <ProductComments
+        productId={product.id}
+        isPublished={product.is_published}
+      />
     </article>
   );
 }

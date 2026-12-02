@@ -20,6 +20,8 @@ from apps.catalog.models import (
 )
 from apps.catalog.rich_text import is_empty_description
 from apps.core.exceptions import AppError
+from apps.notifications.kinds import Kind
+from apps.notifications.services import notify_many
 
 User = get_user_model()
 
@@ -183,6 +185,11 @@ def set_category_moderators(category: Category, moderator_ids: list[int]) -> lis
         raise AppError("USER_NOT_MODERATOR", 400)
 
     with transaction.atomic():  # either the whole new set is saved or nothing changes
+        already = set(
+            CategoryModerator.objects.filter(category=category).values_list(
+                "moderator_id", flat=True
+            )
+        )
         CategoryModerator.objects.filter(category=category).exclude(
             moderator_id__in=wanted
         ).delete()
@@ -190,7 +197,31 @@ def set_category_moderators(category: Category, moderator_ids: list[int]) -> lis
             [CategoryModerator(category=category, moderator_id=pk) for pk in wanted],
             ignore_conflicts=True,  # rows that already exist stay as they are
         )
+        # Only the newly added ones hear about it; inside the transaction, so a rollback
+        # takes the notifications with it
+        notify_many(
+            User.objects.filter(pk__in=wanted - already),
+            Kind.CATEGORY_ASSIGNED,
+            category_id=category.pk,
+            category_name=category.name,
+        )
     return category_moderators(category)
+
+
+def moderators_covering(category_id: int) -> list[User]:
+    """Current moderators whose scope includes the category: assigned to it or to any of its
+    ancestors. Used to decide who is told about a comment waiting for approval."""
+    parent_of = _load_parents()  # one query; the walk up the tree happens in memory
+    path: set[int] = set()
+    current: int | None = category_id
+    while current is not None and current not in path:  # `not in path` stops a corrupt cycle
+        path.add(current)
+        current = parent_of.get(current)
+    assigned = CategoryModerator.objects.filter(category_id__in=path).values("moderator_id")
+    # is_active: a blocked moderator cannot decide, so telling them would only hide the comment
+    # from the admins, who take over when nobody is left (see community.services.create_comment)
+    covering = _moderators().filter(pk__in=assigned, is_active=True)  # pk__in: no repeats
+    return list(covering.order_by("username"))
 
 
 def managed_category_ids(user) -> set[int]:

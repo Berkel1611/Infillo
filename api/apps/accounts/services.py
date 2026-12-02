@@ -8,9 +8,12 @@ from apps.accounts.models import (
     MODERATORS_GROUP,
     ROLE_ADMIN,
     ROLE_MODERATOR,
+    ROLE_USER,
     ShippingAddress,
 )
 from apps.core.exceptions import AppError
+from apps.notifications.kinds import Kind
+from apps.notifications.services import notify
 
 User = get_user_model()
 
@@ -84,12 +87,17 @@ def filter_users_by_role(queryset, role: str):
 
 
 def set_role(user, role: str) -> None:
-    """user <-> moderator: the role is membership in the "moderators" group."""
+    """user <-> moderator: the role is membership in the "moderators" group.
+    The user is notified only when the membership really changes."""
     group = Group.objects.get(name=MODERATORS_GROUP)
-    if role == ROLE_MODERATOR:
+    was_moderator = user.groups.filter(pk=group.pk).exists()
+    becomes_moderator = role == ROLE_MODERATOR
+    if becomes_moderator:
         user.groups.add(group)
     else:
         user.groups.remove(group)
+    if was_moderator != becomes_moderator:
+        notify(user, Kind.ROLE_CHANGED, role=ROLE_MODERATOR if becomes_moderator else ROLE_USER)
 
 
 def set_active(user, is_active: bool) -> None:

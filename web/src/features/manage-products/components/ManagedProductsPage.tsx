@@ -16,6 +16,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
+import { PageNav } from "@/shared/ui/page-nav";
 
 import { ManagedProductsTable } from "./ManagedProductsTable";
 
@@ -132,30 +133,13 @@ export function ManagedProductsPage() {
             <ManagedProductsTable products={data.results} />
           )}
 
-          {totalPages > 1 && (
-            <nav
-              aria-label="Strony wyników"
-              className="flex items-center justify-between gap-4"
-            >
-              <Button
-                variant="outline"
-                disabled={data.previous === null}
-                onClick={() => setQuery((q) => ({ ...q, page: q.page - 1 }))}
-              >
-                Poprzednia
-              </Button>
-              <span className="text-sm text-muted-foreground">
-                Strona {query.page} z {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                disabled={data.next === null}
-                onClick={() => setQuery((q) => ({ ...q, page: q.page + 1 }))}
-              >
-                Następna
-              </Button>
-            </nav>
-          )}
+          <PageNav
+            page={query.page}
+            totalPages={totalPages}
+            hasPrevious={data.previous !== null}
+            hasNext={data.next !== null}
+            onPageChange={(page) => setQuery((q) => ({ ...q, page }))}
+          />
         </div>
       )}
     </div>

@@ -29,6 +29,8 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.catalog",
+    "apps.notifications",
+    "apps.community",
 ]
 
 # Must be set before the first migrate
