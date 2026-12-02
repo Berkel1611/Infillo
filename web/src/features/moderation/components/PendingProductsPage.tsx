@@ -58,16 +58,13 @@ export function PendingProductsPage() {
 
   function publishProduct(product: PendingProduct, button: HTMLElement) {
     publish.mutate(product.id, {
-      onSuccess: () => {
-        toast.success("Produkt opublikowany.");
-        focusHeadingIfGone(button);
-      },
+      onSuccess: () => toast.success("Produkt opublikowany."),
       // The list is refreshed anyway (see useRefreshAfterStatusChange): for
       // PRODUCT_ALREADY_PUBLISHED the product simply disappears and the message says why
-      onError: (err) => {
-        toast.error(errorMessage(err));
-        focusHeadingIfGone(button);
-      },
+      onError: (err) => toast.error(errorMessage(err)),
+      // Runs after the hook's own onSettled, i.e. after the lists were refetched: only now
+      // do we know whether the row (and the button) is gone. In onSuccess it is still there
+      onSettled: () => requestAnimationFrame(() => focusHeadingIfGone(button)),
     });
   }
 

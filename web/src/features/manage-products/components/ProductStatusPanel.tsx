@@ -61,14 +61,10 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
     button: HTMLElement,
   ) {
     mutation.mutate(product.id, {
-      onSuccess: () => {
-        toast.success(success);
-        focusHeadingIfGone(button);
-      },
-      onError: (error) => {
-        toast.error(errorMessage(error));
-        focusHeadingIfGone(button);
-      },
+      onSuccess: () => toast.success(success),
+      onError: (error) => toast.error(errorMessage(error)),
+      // After the hook's onSettled (the product was refetched), so the button is really gone
+      onSettled: () => requestAnimationFrame(() => focusHeadingIfGone(button)),
     });
   }
 
