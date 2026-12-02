@@ -5,7 +5,11 @@ export type NotificationKind =
   | "COMMENT_REJECTED"
   | "COMMENT_REPLY"
   | "CATEGORY_ASSIGNED"
-  | "ROLE_CHANGED";
+  | "ROLE_CHANGED"
+  | "PRODUCT_SUBMITTED"
+  | "PRODUCT_UNPUBLISHED"
+  | "PRODUCT_APPROVED"
+  | "PRODUCT_REJECTED";
 
 /** The API stores codes and parameters, never user-facing text (see labels.ts). */
 export type Notification = {

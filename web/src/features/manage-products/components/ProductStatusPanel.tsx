@@ -9,6 +9,7 @@ import {
   useSubmitProduct,
   useUnpublishProduct,
 } from "@/features/catalog/hooks";
+import { productStatusLabels } from "@/features/catalog/product-status";
 import type { ProductDetail, ProductStatus } from "@/features/catalog/types";
 import { errorMessage } from "@/shared/api/error-messages";
 import { Button } from "@/shared/ui/button";
@@ -16,20 +17,14 @@ import { Spinner } from "@/shared/ui/spinner";
 
 import { RejectProductDialog } from "./RejectProductDialog";
 
-// The status is always a word: colour is never the only carrier of information (W-OG-2)
-const statusText: Record<ProductStatus, { label: string; hint: string }> = {
-  draft: {
-    label: "Szkic",
-    hint: "Szkic widzą tylko osoby, które zarządzają kategorią produktu.",
-  },
-  pending: {
-    label: "Oczekuje na akceptację",
-    hint: "Administrator zdecyduje, czy produkt trafi do sklepu. Do tego czasu nie widzą go klienci.",
-  },
-  published: {
-    label: "Opublikowany",
-    hint: "Produkt widzą wszyscy. Zmiany zapisane w formularzu działają od razu.",
-  },
+// The status is always a word (productStatusLabels): colour is never the only carrier of
+// information (W-OG-2)
+const statusHints: Record<ProductStatus, string> = {
+  draft: "Szkic widzą tylko osoby, które zarządzają kategorią produktu.",
+  pending:
+    "Administrator zdecyduje, czy produkt trafi do sklepu. Do tego czasu nie widzą go klienci.",
+  published:
+    "Produkt widzą wszyscy. Zmiany zapisane w formularzu działają od razu.",
 };
 
 /** The status of an existing product and the buttons that change it. Moderators submit a draft
@@ -77,7 +72,6 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
     });
   }
 
-  const text = statusText[status];
   const canSubmit = !isAdmin && status === "draft";
   const canPublish = isAdmin && status !== "published";
   const canReject = isAdmin && status === "pending";
@@ -94,9 +88,9 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
         tabIndex={-1}
         className="text-base font-medium outline-none"
       >
-        Status: {text.label}
+        Status: {productStatusLabels[status]}
       </h2>
-      <p className="text-sm text-muted-foreground">{text.hint}</p>
+      <p className="text-sm text-muted-foreground">{statusHints[status]}</p>
 
       {status === "draft" && product.rejection_reason !== "" && (
         <p className="text-sm">
