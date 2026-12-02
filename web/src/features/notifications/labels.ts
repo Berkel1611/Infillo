@@ -1,0 +1,81 @@
+import type { Notification } from "./types";
+
+type Description = { text: string; href: string };
+
+// params come from the API as JSON: any of them may be missing or null, so every read is checked
+function text(params: Notification["params"], key: string): string | null {
+  const value = params[key];
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+function productId(params: Notification["params"]): number | null {
+  const value = params.product_id;
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+function productPart(params: Notification["params"]): string {
+  const name = text(params, "product_name");
+  return name === null ? "produktu" : `produktu „${name}”`;
+}
+
+function commentHref(params: Notification["params"]): string {
+  const id = productId(params);
+  return id === null ? "/products" : `/products/${id}#comments`;
+}
+
+/** The sentence and the target of a notification. The API sends codes, so the Polish wording
+ *  lives here; unknown codes (a newer API) still get a harmless default. */
+export function describeNotification(n: Notification): Description {
+  const { params } = n;
+  const actor = text(params, "actor_username");
+
+  switch (n.kind) {
+    case "COMMENT_SUBMITTED":
+      return {
+        text: `${actor === null ? "Nowy komentarz" : `Komentarz użytkownika ${actor}`} do ${productPart(params)} czeka na zatwierdzenie.`,
+        href: "/manage/comments",
+      };
+    case "COMMENT_APPROVED":
+      return {
+        text: `Twój komentarz do ${productPart(params)} został zatwierdzony.`,
+        href: commentHref(params),
+      };
+    case "COMMENT_REJECTED": {
+      const reason = text(params, "reason");
+      return {
+        text: `Twój komentarz do ${productPart(params)} został odrzucony.${reason === null ? "" : ` Powód: ${reason}`}`,
+        href: commentHref(params),
+      };
+    }
+    case "COMMENT_REPLY":
+      return {
+        text: `${actor === null ? "Ktoś" : `Użytkownik ${actor}`} odpowiedział na Twój komentarz do ${productPart(params)}.`,
+        href: commentHref(params),
+      };
+    case "CATEGORY_ASSIGNED": {
+      const name = text(params, "category_name");
+      return {
+        text:
+          name === null
+            ? "Przydzielono Ci nową kategorię."
+            : `Przydzielono Ci kategorię „${name}”.`,
+        href: "/manage/products",
+      };
+    }
+    case "ROLE_CHANGED": {
+      const role = text(params, "role");
+      const suffix =
+        role === "moderator"
+          ? " na moderatora"
+          : role === "user"
+            ? " na użytkownika"
+            : "";
+      return {
+        text: `Twoja rola została zmieniona${suffix}.`,
+        href: "/account",
+      };
+    }
+    default:
+      return { text: "Masz nowe powiadomienie.", href: "/notifications" };
+  }
+}
