@@ -423,12 +423,20 @@ def _notify_submitter(product: Product, kind: Kind, **params: Any) -> None:
 
 
 def _change_status(
-    user, product_id: int, action: Action, *, admin_only: bool = False, **changes: Any
+    user,
+    product_id: int,
+    action: Action,
+    *,
+    admin_only: bool = False,
+    expected_status: str | None = None,
+    **changes: Any,
 ) -> Product:
     """The one place where a product's status changes. Checks, in this order: who (an admin, or
-    a user whose scope contains the category), whether the action is allowed in the current
-    status (409), and, for a product that is about to become visible or enter the queue, the
-    publishing rules (400). `changes` are extra fields saved together with the new status."""
+    a user whose scope contains the category), whether the product is still in the status the
+    caller was looking at (`expected_status`, 409 PRODUCT_STATUS_CHANGED), whether the action is
+    allowed in the current status (409), and, for a product that is about to become visible or
+    enter the queue, the publishing rules (400). `changes` are extra fields saved together with
+    the new status."""
     with transaction.atomic():
         product = _locked_product(product_id)
         if admin_only:
@@ -436,6 +444,10 @@ def _change_status(
                 raise AppError("FORBIDDEN", 403)
         elif product.category_id not in managed_category_ids(user):
             raise AppError("CATEGORY_NOT_MANAGED", 403)
+
+        # after "who", so a refusal for a stranger never depends on (or reveals) the status
+        if expected_status is not None and product.status != expected_status:
+            raise AppError("PRODUCT_STATUS_CHANGED", 409)
 
         previous_status = product.status
         new_status = target_status(action, previous_status)
@@ -466,13 +478,16 @@ def submit_product(user, product_id: int) -> Product:
     )
 
 
-def publish_product(admin, product_id: int) -> Product:
-    """An admin publishes a pending product, or a draft straight away (no queue)."""
+def publish_product(admin, product_id: int, expected_status: str | None = None) -> Product:
+    """An admin publishes a pending product, or a draft straight away (no queue). Pass
+    `expected_status` when deciding about what the admin saw (the queue passes "pending"): if
+    another admin changed the status meanwhile, the answer is 409 instead of a publish."""
     return _change_status(
         admin,
         product_id,
         Action.PUBLISH,
         admin_only=True,
+        expected_status=expected_status,
         reviewed_at=timezone.now(),
         rejection_reason="",  # the database allows a reason only in a draft
     )

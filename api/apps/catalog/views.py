@@ -21,6 +21,7 @@ from apps.catalog.serializers import (
     ProductListQuerySerializer,
     ProductRowSerializer,
     ProductWriteSerializer,
+    PublishSerializer,
     RejectSerializer,
 )
 from apps.catalog.services import (
@@ -200,8 +201,11 @@ class ProductViewSet(viewsets.GenericViewSet):
 
     @action(detail=True, methods=["post"])
     def publish(self, request: Request, *args, **kwargs) -> Response:
-        """Admin: pending or draft -> published."""
-        return self._transition(publish_product)
+        """Admin: pending or draft -> published; optional `expected_status` guards a decision
+        made on a stale list (409 PRODUCT_STATUS_CHANGED)."""
+        serializer = PublishSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._transition(publish_product, serializer.validated_data.get("expected_status"))
 
     @action(detail=True, methods=["post"])
     def reject(self, request: Request, *args, **kwargs) -> Response:

@@ -8,7 +8,12 @@ import {
 import { notificationKeys } from "@/features/notifications/hooks";
 
 import { categoriesApi, productsApi } from "./api";
-import type { CategoryInput, ProductInput, ProductsQuery } from "./types";
+import type {
+  CategoryInput,
+  ProductInput,
+  ProductsQuery,
+  ProductStatus,
+} from "./types";
 
 // Keys are nested on purpose: invalidating ["products"] refreshes lists and details together
 export const catalogKeys = {
@@ -137,7 +142,13 @@ export function useSubmitProduct() {
 export function usePublishProduct() {
   const refresh = useRefreshAfterStatusChange();
   return useMutation({
-    mutationFn: (id: number) => productsApi.publish(id),
+    mutationFn: ({
+      id,
+      expectedStatus,
+    }: {
+      id: number;
+      expectedStatus: ProductStatus;
+    }) => productsApi.publish(id, expectedStatus),
     onSettled: refresh,
   });
 }

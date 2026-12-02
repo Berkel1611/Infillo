@@ -239,6 +239,39 @@ def test_publish_a_published_product_is_409(login, administrator, category):
     assert (response.status_code, code(response)) == (409, "PRODUCT_ALREADY_PUBLISHED")
 
 
+def test_publish_with_expected_status_pending_on_a_rejected_draft_is_409(
+    login, administrator, category
+):
+    # the second admin still saw the product in the queue; somebody else has just rejected it
+    product = make_product(category, PENDING)
+    post(login(administrator), product.pk, "reject", {"reason": "Nie"})
+
+    response = post(login(administrator), product.pk, "publish", {"expected_status": "pending"})
+
+    assert (response.status_code, code(response)) == (409, "PRODUCT_STATUS_CHANGED")
+    product.refresh_from_db()
+    assert product.status == DRAFT
+
+
+def test_publish_with_a_matching_expected_status_is_200(login, administrator, category):
+    product = make_product(category, PENDING)
+
+    response = post(login(administrator), product.pk, "publish", {"expected_status": "pending"})
+
+    assert response.status_code == 200 and response.json()["status"] == "published"
+
+
+@pytest.mark.parametrize("value", ["bogus", "", 7, None, ["pending"]])
+def test_publish_validates_expected_status(login, administrator, category, value):
+    product = make_product(category, PENDING)
+
+    response = post(login(administrator), product.pk, "publish", {"expected_status": value})
+
+    assert (response.status_code, code(response)) == (400, "VALIDATION_ERROR")
+    product.refresh_from_db()
+    assert product.status == PENDING
+
+
 def test_reject_a_draft_is_409(login, administrator, category):
     product = make_product(category)
 

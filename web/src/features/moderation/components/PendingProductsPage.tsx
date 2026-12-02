@@ -57,15 +57,20 @@ export function PendingProductsPage() {
   }
 
   function publishProduct(product: PendingProduct, button: HTMLElement) {
-    publish.mutate(product.id, {
-      onSuccess: () => toast.success("Produkt opublikowany."),
-      // The list is refreshed anyway (see useRefreshAfterStatusChange): for
-      // PRODUCT_ALREADY_PUBLISHED the product simply disappears and the message says why
-      onError: (err) => toast.error(errorMessage(err)),
-      // Runs after the hook's own onSettled, i.e. after the lists were refetched: only now
-      // do we know whether the row (and the button) is gone. In onSuccess it is still there
-      onSettled: () => requestAnimationFrame(() => focusHeadingIfGone(button)),
-    });
+    // "pending" is what this list shows: if another admin decided first, the API answers 409
+    publish.mutate(
+      { id: product.id, expectedStatus: "pending" },
+      {
+        onSuccess: () => toast.success("Produkt opublikowany."),
+        // The list is refreshed anyway (see useRefreshAfterStatusChange): for
+        // PRODUCT_ALREADY_PUBLISHED the product simply disappears and the message says why
+        onError: (err) => toast.error(errorMessage(err)),
+        // Runs after the hook's own onSettled, i.e. after the lists were refetched: only now
+        // do we know whether the row (and the button) is gone. In onSuccess it is still there
+        onSettled: () =>
+          requestAnimationFrame(() => focusHeadingIfGone(button)),
+      },
+    );
   }
 
   return (
@@ -119,7 +124,7 @@ export function PendingProductsPage() {
                 const submitter =
                   product.submitted_by?.username ?? "Usunięty użytkownik";
                 const busy =
-                  publish.isPending && publish.variables === product.id;
+                  publish.isPending && publish.variables?.id === product.id;
                 return (
                   <li
                     key={product.id}

@@ -55,12 +55,17 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
     }
   }
 
+  // `start` calls the mutation of the pressed button with the given callbacks
   function change(
-    mutation: typeof submit | typeof publish | typeof unpublish,
+    start: (callbacks: {
+      onSuccess: () => void;
+      onError: (error: unknown) => void;
+      onSettled: () => void;
+    }) => void,
     success: string,
     button: HTMLElement,
   ) {
-    mutation.mutate(product.id, {
+    start({
       onSuccess: () => toast.success(success),
       onError: (error) => toast.error(errorMessage(error)),
       // After the hook's onSettled (the product was refetched), so the button is really gone
@@ -110,7 +115,7 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
             disabled={busy}
             onClick={(event) =>
               change(
-                submit,
+                (callbacks) => submit.mutate(product.id, callbacks),
                 "Produkt zgłoszony do akceptacji.",
                 event.currentTarget,
               )
@@ -125,7 +130,16 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
             type="button"
             disabled={busy}
             onClick={(event) =>
-              change(publish, "Produkt opublikowany.", event.currentTarget)
+              change(
+                // the status shown in this panel: a 409 if it changed in the meantime
+                (callbacks) =>
+                  publish.mutate(
+                    { id: product.id, expectedStatus: status },
+                    callbacks,
+                  ),
+                "Produkt opublikowany.",
+                event.currentTarget,
+              )
             }
           >
             {publish.isPending && <Spinner data-icon="inline-start" />}
@@ -152,7 +166,7 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
             disabled={busy}
             onClick={(event) =>
               change(
-                unpublish,
+                (callbacks) => unpublish.mutate(product.id, callbacks),
                 "Produkt zdjęty z publikacji.",
                 event.currentTarget,
               )

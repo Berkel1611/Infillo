@@ -13,6 +13,7 @@ import type {
   ProductInput,
   ProductRow,
   ProductsQuery,
+  ProductStatus,
 } from "./types";
 
 function listParams({ category, search, page }: ProductsQuery): string {
@@ -55,7 +56,12 @@ export const productsApi = {
     api.patch<ProductDetail>(`/products/${id}`, input),
   // Status changes: the API answers with the product as GET /products/{id} would
   submit: (id: number) => api.post<ProductDetail>(`/products/${id}/submit`),
-  publish: (id: number) => api.post<ProductDetail>(`/products/${id}/publish`),
+  /** `expectedStatus` is the status the admin was looking at: if another admin changed it
+   *  meanwhile, the API answers 409 PRODUCT_STATUS_CHANGED instead of publishing. */
+  publish: (id: number, expectedStatus: ProductStatus) =>
+    api.post<ProductDetail>(`/products/${id}/publish`, {
+      expected_status: expectedStatus,
+    }),
   unpublish: (id: number) =>
     api.post<ProductDetail>(`/products/${id}/unpublish`),
   /** An empty reason is not sent: the API treats it as "no reason". */

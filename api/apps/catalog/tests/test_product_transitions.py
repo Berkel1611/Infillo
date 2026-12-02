@@ -327,16 +327,48 @@ def test_publish_then_reject_the_loser_gets_409(administrator, category):
     assert product.status == PUBLISHED and product.rejection_reason == ""
 
 
-def test_reject_then_publish_does_not_publish_by_accident(administrator, category):
+def test_publish_without_expected_status_publishes_a_draft_directly(administrator, category):
     product = make_product(category, PENDING)
     reject_product(administrator, product.pk, "Nie")
 
-    # a draft CAN be published directly by an admin: this is a new, deliberate decision,
-    # and it clears the reason (the database forbids a reason outside a draft)
+    # a draft CAN be published directly by an admin: this is a deliberate decision made without
+    # a status to compare with, and it clears the reason (the database forbids it outside a draft)
     publish_product(administrator, product.pk)
 
     product.refresh_from_db()
     assert product.status == PUBLISHED and product.rejection_reason == ""
+
+
+def test_reject_then_publish_of_the_pending_one_the_loser_gets_409(administrator, category):
+    # admin B still sees the product in the queue and presses "Opublikuj": he decides about a
+    # pending product, so a draft that another admin has just rejected must not go live
+    product = make_product(category, PENDING)
+    reject_product(administrator, product.pk, "Nie")
+
+    error = refused(publish_product, administrator, product.pk, expected_status=PENDING)
+
+    assert (error.error_code, error.status_code) == ("PRODUCT_STATUS_CHANGED", 409)
+    product.refresh_from_db()
+    assert product.status == DRAFT and product.rejection_reason == "Nie"
+    assert product.reviewed_at is not None  # still the time of the rejection
+
+
+def test_publish_with_a_matching_expected_status_works(administrator, category):
+    product = make_product(category, PENDING)
+
+    publish_product(administrator, product.pk, expected_status=PENDING)
+
+    product.refresh_from_db()
+    assert product.status == PUBLISHED
+
+
+def test_expected_status_is_compared_after_who_asks(scoped_moderator, category):
+    # a refusal for a non-admin must not depend on (and so not reveal) the status
+    product = make_product(category, DRAFT)
+
+    error = refused(publish_product, scoped_moderator, product.pk, expected_status=PENDING)
+
+    assert error.error_code == "FORBIDDEN"
 
 
 def test_publish_twice_the_second_is_409(administrator, category):

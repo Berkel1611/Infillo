@@ -38,6 +38,8 @@ const messages: Record<string, string> = {
     "Ten produkt nie jest szkicem, więc nie można go zgłosić do akceptacji.",
   PRODUCT_ALREADY_PUBLISHED: "Ten produkt jest już opublikowany.",
   PRODUCT_NOT_PENDING: "Ten produkt nie czeka już na akceptację.",
+  PRODUCT_STATUS_CHANGED:
+    "Status tego produktu zmienił się, zanim go opublikowano. Sprawdź jego aktualny stan.",
   NOTIFICATION_NOT_FOUND: "Nie znaleziono takiego powiadomienia.",
   VALIDATION_ERROR: "Sprawdź dane w formularzu.",
   TOO_MANY_REQUESTS: "Zbyt wiele prób. Spróbuj ponownie za chwilę.",

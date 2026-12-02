@@ -4,7 +4,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
 from apps.catalog import rich_text
-from apps.catalog.models import Category
+from apps.catalog.models import Category, Product
 from apps.catalog.services import category_path, product_availability, variant_availability
 
 
@@ -125,6 +125,14 @@ class RejectSerializer(serializers.Serializer):
     characters that are stored; it also refuses the NUL character, which PostgreSQL rejects."""
 
     reason = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
+class PublishSerializer(serializers.Serializer):
+    """Input of POST /products/{id}/publish. `expected_status` is the status the admin was
+    looking at (the queue sends "pending"); without it a publish of a draft that another admin
+    has just rejected would succeed, because draft -> published is a legal move."""
+
+    expected_status = serializers.ChoiceField(choices=Product.Status.choices, required=False)
 
 
 class ProductListQuerySerializer(serializers.Serializer):
