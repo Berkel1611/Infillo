@@ -10,6 +10,7 @@ from apps.catalog.models import Category, CategoryModerator, Product, ProductVar
 from apps.catalog.services import (
     publish_product,
     reject_product,
+    save_product,
     submit_product,
     unpublish_product,
 )
@@ -378,3 +379,62 @@ def test_publish_twice_the_second_is_409(administrator, category):
     error = refused(publish_product, administrator, product.pk)
 
     assert error.error_code == "PRODUCT_ALREADY_PUBLISHED"
+
+
+# --- a save (PATCH) that runs while a status change commits ---
+# `stale` is the product as the PATCH loaded it, before the change happened.
+
+
+def test_save_does_not_undo_a_status_change_that_committed_meanwhile(
+    administrator, scoped_moderator, category
+):
+    product = make_product(category, PENDING, submitted_by=scoped_moderator)
+    stale = Product.objects.get(pk=product.pk)
+    publish_product(administrator, product.pk)
+
+    save_product(scoped_moderator, data={"name": "Nowa nazwa"}, product=stale)
+
+    product.refresh_from_db()
+    assert product.name == "Nowa nazwa"
+    assert product.status == PUBLISHED  # not written back as "pending"
+    assert product.reviewed_at is not None and product.submitted_by == scoped_moderator
+
+
+def test_save_does_not_bring_back_the_published_status(administrator, scoped_moderator, category):
+    product = make_product(category, PUBLISHED)
+    stale = Product.objects.get(pk=product.pk)
+    unpublish_product(administrator, product.pk)
+
+    save_product(scoped_moderator, data={"name": "Nowa nazwa"}, product=stale)
+
+    product.refresh_from_db()
+    assert product.status == DRAFT  # not written back as "published"
+
+
+def test_save_checks_the_publishing_rules_against_the_status_in_the_database(
+    administrator, scoped_moderator, category
+):
+    # the PATCH saw a pending product and wants no variants; meanwhile it became published,
+    # so the rule "a published product keeps a variant" applies and the save is refused
+    product = make_product(category, PENDING)
+    stale = Product.objects.get(pk=product.pk)
+    publish_product(administrator, product.pk)
+
+    error = refused(save_product, scoped_moderator, data={"variants": []}, product=stale)
+
+    assert error.error_code == "PUBLISH_REQUIRES_VARIANT"
+    assert product.variants.count() == 1
+
+
+def test_save_checks_the_scope_against_the_category_in_the_database(scoped_moderator, category):
+    # the product was moved out of the moderator's scope after the PATCH had loaded it
+    other = Category.objects.create(name="Poza zakresem")
+    product = make_product(category)
+    stale = Product.objects.get(pk=product.pk)
+    Product.objects.filter(pk=product.pk).update(category=other)
+
+    error = refused(save_product, scoped_moderator, data={"name": "X"}, product=stale)
+
+    assert error.error_code == "CATEGORY_NOT_MANAGED"
+    product.refresh_from_db()
+    assert product.name != "X"

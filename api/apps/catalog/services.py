@@ -347,30 +347,43 @@ def save_product(user, *, data: dict[str, Any], product: Product | None = None) 
     serializer (rich_text.validate_description); this function only checks publishing rules.
     """
     managed = managed_category_ids(user)
-    if product is not None and product.category_id not in managed:
-        raise AppError("CATEGORY_NOT_MANAGED", 403)
     category_id = data.get("category_id", product.category_id if product else None)
     if category_id not in managed:
         raise AppError("CATEGORY_NOT_MANAGED", 403)
 
-    # A published product must stay sellable, so the publishing rules apply to the state it
-    # will have after this save. A draft or pending product is checked later, when it is
-    # submitted or published, so it can be saved in any state.
     variants = data.get("variants")
-    if product is not None and product.status == Product.Status.PUBLISHED:
-        variant_count = len(variants) if variants is not None else product.variants.count()
-        check_publishable(
-            variant_count=variant_count,
-            description=data.get("description", product.description),
-        )
-
+    creating = product is None
     with transaction.atomic():  # the product and its variants are saved together or not at all
         if product is None:
             product = Product(created_by=user)
-        for name in PRODUCT_FIELDS:
-            if name in data:
-                setattr(product, name, data[name])
-        product.save()
+        else:
+            # The product the view loaded may be stale: a status change can commit between that
+            # read and this write. Locked and re-read, it is the row as it is now, the same lock
+            # the status changes take, so the two never interleave. Writing only the fields of
+            # `data` (below) also keeps a stale status, reason or review time from being saved
+            # back over a newer one.
+            product = _locked_product(product.pk)
+            if product.category_id not in managed:
+                raise AppError("CATEGORY_NOT_MANAGED", 403)
+
+        # A published product must stay sellable, so the publishing rules apply to the state it
+        # will have after this save. A draft or pending product is checked later, when it is
+        # submitted or published, so it can be saved in any state.
+        if not creating and product.status == Product.Status.PUBLISHED:
+            variant_count = len(variants) if variants is not None else product.variants.count()
+            check_publishable(
+                variant_count=variant_count,
+                description=data.get("description", product.description),
+            )
+
+        changed = [name for name in PRODUCT_FIELDS if name in data]
+        for name in changed:
+            setattr(product, name, data[name])
+        if creating:
+            product.save()
+        else:
+            # updated_at is listed too: auto_now only fires for the fields that are saved
+            product.save(update_fields=[*changed, "updated_at"])
         if variants is not None:
             _sync_variants(product, variants)
     return product
