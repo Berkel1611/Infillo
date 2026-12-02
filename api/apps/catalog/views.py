@@ -99,7 +99,7 @@ class CategoryViewSet(viewsets.GenericViewSet):
 
 class ProductViewSet(viewsets.GenericViewSet):
     """Public list and detail; creating and editing for moderators (own scope) and admins.
-    There is no DELETE: a product is hidden with is_published=False."""
+    There is no DELETE: a product is taken out of the shop by unpublishing it."""
 
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
@@ -115,7 +115,7 @@ class ProductViewSet(viewsets.GenericViewSet):
             # A draft is visible only to those who manage its category; for everybody else it
             # does not exist (404, not 403), so ids do not reveal unpublished products
             managed = managed_category_ids(self.request.user)
-            return queryset.filter(Q(is_published=True) | Q(category_id__in=managed))
+            return queryset.filter(Q(status=Product.Status.PUBLISHED) | Q(category_id__in=managed))
         return queryset
 
     def get_object(self):
@@ -139,11 +139,13 @@ class ProductViewSet(viewsets.GenericViewSet):
         return self.get_paginated_response(serializer_class(page, many=True).data)
 
     def list(self, request: Request) -> Response:
-        return self._page(self.get_queryset().filter(is_published=True), ProductRowSerializer)
+        return self._page(
+            self.get_queryset().filter(status=Product.Status.PUBLISHED), ProductRowSerializer
+        )
 
     @action(detail=False, methods=["get"])
     def managed(self, request: Request) -> Response:
-        """Products in the user's scope, drafts included."""
+        """Products in the user's scope, whatever their status."""
         queryset = self.get_queryset().filter(category_id__in=managed_category_ids(request.user))
         return self._page(queryset, ManagedProductRowSerializer)
 

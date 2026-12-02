@@ -13,8 +13,11 @@ from django.db.migrations.state import StateApps
 BEFORE = [("catalog", "0004_product_status_fields")]
 AFTER = [("catalog", "0005_copy_is_published_to_status")]
 
-# Transactional: the executor changes the schema, which a test transaction cannot roll back
-pytestmark = pytest.mark.django_db(transaction=True)
+# Not transactional=True on purpose: that flushes every table at the end, which deletes the rows
+# created by data migrations (e.g. the "moderators" group) and breaks later tests. PostgreSQL
+# runs DDL inside transactions, so the usual per-test rollback also undoes the schema changes
+# made here.
+pytestmark = pytest.mark.django_db
 
 
 def migrate(targets) -> StateApps:
@@ -23,14 +26,6 @@ def migrate(targets) -> StateApps:
     executor.migrate(targets)
     executor = MigrationExecutor(connection)  # reload: the applied set has changed
     return executor.loader.project_state(targets).apps
-
-
-@pytest.fixture(autouse=True)
-def back_to_latest():
-    """Leave the test database fully migrated, whatever the test did."""
-    yield
-    executor = MigrationExecutor(connection)
-    executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 def make_products(apps: StateApps, **by_name) -> None:

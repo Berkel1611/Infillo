@@ -81,7 +81,7 @@ def test_defaults_and_reverse_names():
     product = make_product()
     variant = make_variant(product)
 
-    assert product.is_published is False
+    assert product.status == Product.Status.DRAFT
     assert variant.stock == 0 and variant.made_to_order is False
     assert (variant.color, variant.material, variant.size) == ("", "", "")
     assert list(product.category.products.all()) == [product]

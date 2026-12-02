@@ -38,7 +38,7 @@ def _notify_parent_author(comment: Comment, parent: Comment | None) -> None:
 def create_comment(user, product: Product, *, body: str, parent_id: int | None = None) -> Comment:
     """Adds a comment (or a reply). Moderators in the product's scope and admins publish at once;
     everybody else waits for approval. `body` is already validated and trimmed (serializer)."""
-    if not product.is_published:
+    if product.status != Product.Status.PUBLISHED:
         raise AppError("PRODUCT_NOT_PUBLISHED", 400)
 
     parent = None
@@ -182,7 +182,7 @@ def get_product_for_comments(user, product_id: int) -> Product:
     manage. For everybody else a draft does not exist (404), like in the catalog API."""
     product = (
         Product.objects.filter(pk=product_id)
-        .filter(Q(is_published=True) | Q(category_id__in=managed_category_ids(user)))
+        .filter(Q(status=Product.Status.PUBLISHED) | Q(category_id__in=managed_category_ids(user)))
         .first()
     )
     if product is None:

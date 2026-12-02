@@ -87,7 +87,6 @@ class ProductWriteSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
     description = serializers.JSONField(required=False)
     category_id = serializers.IntegerField()
-    is_published = serializers.BooleanField(required=False)
     variants = VariantWriteSerializer(many=True, required=False)
 
     def validate_description(self, value):
@@ -170,14 +169,17 @@ class ProductRowSerializer(serializers.Serializer):
 
 
 class ManagedProductRowSerializer(ProductRowSerializer):
-    is_published = serializers.BooleanField()
+    status = serializers.CharField()
+    rejection_reason = serializers.CharField()
 
 
 class ProductDetailSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     description = serializers.JSONField()
-    is_published = serializers.BooleanField()
+    status = serializers.CharField()
+    # Only a draft carries a reason, and drafts are visible to managers only (404 for others)
+    rejection_reason = serializers.CharField()
     category = CategoryRefSerializer()
     category_path = serializers.SerializerMethodField()
     price_from = serializers.SerializerMethodField()

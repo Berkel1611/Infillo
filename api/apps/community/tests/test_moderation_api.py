@@ -27,7 +27,9 @@ def pending(product, regular_user):
 
 def test_pending_list_scope_and_shape(login, product, regular_user, scoped_moderator):
     other_category = Category.objects.create(name="Druga kategoria")
-    other_product = Product.objects.create(name="Obcy", category=other_category, is_published=True)
+    other_product = Product.objects.create(
+        name="Obcy", category=other_category, status=Product.Status.PUBLISHED
+    )
     mine = make_comment(product, regular_user, body="W zakresie", status=PENDING)
     make_comment(other_product, regular_user, body="Poza zakresem", status=PENDING)
     make_comment(product, regular_user, body="Opublikowany", status=PUBLISHED)
@@ -48,7 +50,9 @@ def test_pending_list_for_admin_covers_everything_newest_first(
     login, product, regular_user, administrator
 ):
     other_category = Category.objects.create(name="Druga kategoria")
-    other_product = Product.objects.create(name="Obcy", category=other_category, is_published=True)
+    other_product = Product.objects.create(
+        name="Obcy", category=other_category, status=Product.Status.PUBLISHED
+    )
     older = make_comment(product, regular_user, status=PENDING)
     newer = make_comment(other_product, regular_user, status=PENDING)
 

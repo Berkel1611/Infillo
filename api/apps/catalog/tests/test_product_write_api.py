@@ -30,8 +30,9 @@ def variant(**kwargs) -> dict:
 
 
 def make_product(category: Category, published: bool = False, **kwargs) -> Product:
+    status = Product.Status.PUBLISHED if published else Product.Status.DRAFT
     product = Product.objects.create(
-        name="Istniejący", category=category, is_published=published, description=DESCRIPTION
+        name="Istniejący", category=category, status=status, description=DESCRIPTION
     )
     ProductVariant.objects.create(product=product, price=Decimal("10.00"), **kwargs)
     return product
@@ -233,7 +234,6 @@ def test_invalid_stock_400(login, administrator, stock):
         {"name": "Figurka"},
         {"name": "Figurka", "category_id": "abc"},
         {"name": "Figurka", "category_id": 999_999},
-        {"name": "Figurka", "category_id": 1, "is_published": "maybe"},
         {"name": "Figurka", "category_id": 1, "variants": "x"},
         {"name": "Figurka", "category_id": 1, "variants": [{"stock": 1}]},  # no price
     ],
@@ -257,23 +257,19 @@ def test_duplicate_variant_combination_400(login, administrator):
     assert {"field": "variants", "type": "duplicate_variant"} in field_errors(response)
 
 
-def test_publish_rules_400(login, administrator):
+def test_create_always_makes_a_draft(login, administrator, moderator):
+    # Review Focus 1 (mass assignment): the status is not writable through POST, whoever asks
     category = make("Dom")
-    client = login(administrator)
-
-    no_variant = client.post(
-        "/products", payload(category, description=DESCRIPTION, is_published=True), format="json"
-    )
-    no_description = client.post(
-        "/products", payload(category, is_published=True, variants=[variant()]), format="json"
-    )
-
-    assert (no_variant.status_code, code(no_variant)) == (400, "PUBLISH_REQUIRES_VARIANT")
-    assert (no_description.status_code, code(no_description)) == (
-        400,
-        "PUBLISH_REQUIRES_DESCRIPTION",
-    )
-    assert Product.objects.count() == 0
+    assign(category, moderator)
+    for user in (moderator, administrator):
+        response = login(user).post(
+            "/products",
+            payload(category, status="published", is_published=True),
+            format="json",
+        )
+        assert response.status_code == 201
+        assert response.json()["status"] == "draft"
+    assert set(Product.objects.values_list("status", flat=True)) == {"draft"}
 
 
 # --- variants on PATCH ---
@@ -406,14 +402,33 @@ def test_foreign_variant_id_400(login, administrator):
     assert (response.status_code, code(response)) == (400, "VARIANT_NOT_FOUND")
 
 
-def test_publishing_through_patch(login, administrator):
-    product = make_product(make("Dom"))
+@pytest.mark.parametrize("key", ["status", "is_published"])
+@pytest.mark.parametrize("start", [Product.Status.DRAFT, Product.Status.PENDING])
+def test_patch_cannot_change_status(login, moderator, key, start):
+    # Review Focus 1 (mass assignment): a moderator must not publish by sending a status
+    category = make("Dom")
+    assign(category, moderator)
+    product = make_product(category)
+    Product.objects.filter(pk=product.pk).update(status=start)
+    value = "published" if key == "status" else True
 
-    response = login(administrator).patch(
-        f"/products/{product.id}", {"is_published": True}, format="json"
-    )
+    response = login(moderator).patch(f"/products/{product.id}", {key: value}, format="json")
 
-    assert response.status_code == 200 and response.json()["is_published"] is True
+    assert response.status_code == 200
+    assert response.json()["status"] == start
+    product.refresh_from_db()
+    assert product.status == start
+
+
+def test_patch_keeps_published_status(login, moderator):
+    # editing a published product needs no new approval (scope A) and does not unpublish it
+    category = make("Dom")
+    assign(category, moderator)
+    product = make_product(category, published=True)
+
+    response = login(moderator).patch(f"/products/{product.id}", {"name": "Nowa"}, format="json")
+
+    assert response.status_code == 200 and response.json()["status"] == "published"
 
 
 # --- response shape ---
@@ -425,7 +440,6 @@ def test_response_shape_detail(login, administrator):
     body = payload(
         child,
         description=DESCRIPTION,
-        is_published=True,
         variants=[variant(size="S", stock=0, made_to_order=True)],
     )
 
@@ -437,7 +451,8 @@ def test_response_shape_detail(login, administrator):
         "id",
         "name",
         "description",
-        "is_published",
+        "status",
+        "rejection_reason",
         "category",
         "category_path",
         "price_from",

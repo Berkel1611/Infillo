@@ -63,7 +63,6 @@ class Product(models.Model):
     name = models.CharField(max_length=200)
     description = models.JSONField(default=empty_description)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
-    is_published = models.BooleanField(default=False)  # replaced by `status`, dropped in 0006
 
     class Status(models.TextChoices):
         """Where a product is on its way to the shop. Stored as plain text; the transitions

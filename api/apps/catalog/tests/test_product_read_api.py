@@ -28,8 +28,9 @@ def make_product(
     stock: int = 1,
     made_to_order: bool = False,
 ) -> Product:
+    status = Product.Status.PUBLISHED if published else Product.Status.DRAFT
     product = Product.objects.create(
-        name=name, category=category, is_published=published, description=DESCRIPTION
+        name=name, category=category, status=status, description=DESCRIPTION
     )
     for index, price in enumerate(prices):
         ProductVariant.objects.create(
@@ -82,7 +83,9 @@ def test_price_from_and_availability_in_row():
     category = make("Dom")
     make_product(category, "Brak", stock=0)
     make_product(category, "Na zamówienie", stock=0, made_to_order=True)
-    made = Product.objects.create(name="Bez wariantów", category=category, is_published=True)
+    made = Product.objects.create(
+        name="Bez wariantów", category=category, status=Product.Status.PUBLISHED
+    )
 
     rows = {r["name"]: r for r in APIClient().get("/products").json()["results"]}
 
@@ -167,7 +170,10 @@ def test_pagination_and_page_size_cap():
 def test_page_size_cap_is_100():
     category = make("Dom")
     Product.objects.bulk_create(
-        [Product(name=f"P{i}", category=category, is_published=True) for i in range(105)]
+        [
+            Product(name=f"P{i}", category=category, status=Product.Status.PUBLISHED)
+            for i in range(105)
+        ]
     )
 
     response = APIClient().get("/products?page_size=1000").json()
@@ -265,8 +271,9 @@ def test_managed_scope_includes_drafts(login, moderator, administrator):
     assert sorted(names(as_moderator)) == ["Opublikowany", "Szkic w podkategorii"]
     assert len(names(as_admin)) == 3
     rows = {r["name"]: r for r in as_moderator.json()["results"]}
-    assert rows["Opublikowany"]["is_published"] is True
-    assert rows["Szkic w podkategorii"]["is_published"] is False
+    assert rows["Opublikowany"]["status"] == "published"
+    assert rows["Szkic w podkategorii"]["status"] == "draft"
+    assert "is_published" not in rows["Opublikowany"]
 
 
 def test_managed_category_filter_and_pagination(login, administrator):

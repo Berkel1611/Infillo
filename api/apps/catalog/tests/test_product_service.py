@@ -42,15 +42,18 @@ def error_of(callable_, *args, **kwargs) -> AppError:
 @pytest.fixture
 def published_product(administrator):
     category = make("Dom")
-    return save_product(
+    product = save_product(
         administrator,
         data=product_data(
             category,
             description=DESCRIPTION,
-            is_published=True,
             variants=[variant_data(size="S"), variant_data(size="M")],
         ),
     )
+    # save_product never changes the status, so the fixture sets it directly
+    Product.objects.filter(pk=product.pk).update(status=Product.Status.PUBLISHED)
+    product.refresh_from_db()
+    return product
 
 
 # --- scope ---
@@ -146,62 +149,51 @@ def test_created_by_set_on_create_and_kept_on_update(moderator, administrator):
 # --- publishing ---
 
 
-def test_publish_needs_variant_and_description(administrator):
-    category = make("Dom")
-
-    no_variant = error_of(
-        save_product,
-        administrator,
-        data=product_data(category, description=DESCRIPTION, is_published=True),
+def test_save_never_changes_the_status(administrator, published_product):
+    # Review Focus 1 at the service level: `status` and `is_published` are not product fields
+    created = save_product(
+        administrator, data=product_data(make("Figurki"), status="published", is_published=True)
     )
-    no_description = error_of(
-        save_product,
-        administrator,
-        data=product_data(category, is_published=True, variants=[variant_data()]),
-    )
+    assert created.status == Product.Status.DRAFT
 
-    assert (no_variant.error_code, no_variant.status_code) == ("PUBLISH_REQUIRES_VARIANT", 400)
-    assert no_description.error_code == "PUBLISH_REQUIRES_DESCRIPTION"
-    assert Product.objects.count() == 0
+    save_product(administrator, data={"status": "draft", "name": "Inna"}, product=published_product)
+    published_product.refresh_from_db()
+    assert published_product.status == Product.Status.PUBLISHED
 
 
 def test_draft_needs_neither_variant_nor_description(administrator):
     product = save_product(administrator, data=product_data(make("Dom")))
-    assert product.is_published is False
+    assert product.status == Product.Status.DRAFT
 
 
-def test_publish_rules_apply_to_the_resulting_state(administrator, published_product):
-    # removing every variant of a published product would leave it unsellable
-    error = error_of(save_product, administrator, data={"variants": []}, product=published_product)
-    assert error.error_code == "PUBLISH_REQUIRES_VARIANT"
-    assert published_product.variants.count() == 2
-
-    # an emptied description as well
-    empty = {"type": "doc", "content": [{"type": "paragraph"}]}
-    error = error_of(
-        save_product, administrator, data={"description": empty}, product=published_product
-    )
-    assert error.error_code == "PUBLISH_REQUIRES_DESCRIPTION"
-
-    # unpublishing is always allowed
-    save_product(
-        administrator, data={"is_published": False, "variants": []}, product=published_product
-    )
-    published_product.refresh_from_db()
-    assert published_product.is_published is False and published_product.variants.count() == 0
-
-
-def test_publish_existing_draft_uses_stored_variants_and_description(administrator):
+def test_draft_may_lose_variants_and_description(administrator):
+    # the publishing rules are checked by submit / publish (they move to the transition
+    # service), so a draft can be saved in any state
     category = make("Dom")
     draft = save_product(
         administrator,
         data=product_data(category, description=DESCRIPTION, variants=[variant_data()]),
     )
 
-    save_product(administrator, data={"is_published": True}, product=draft)
+    empty = {"type": "doc", "content": [{"type": "paragraph"}]}
+    save_product(administrator, data={"variants": [], "description": empty}, product=draft)
 
     draft.refresh_from_db()
-    assert draft.is_published is True
+    assert draft.variants.count() == 0 and draft.status == Product.Status.DRAFT
+
+
+def test_publish_rules_apply_to_the_resulting_state(administrator, published_product):
+    # a published product stays sellable: editing it must not remove every variant ...
+    error = error_of(save_product, administrator, data={"variants": []}, product=published_product)
+    assert error.error_code == "PUBLISH_REQUIRES_VARIANT"
+    assert published_product.variants.count() == 2
+
+    # ... or empty its description
+    empty = {"type": "doc", "content": [{"type": "paragraph"}]}
+    error = error_of(
+        save_product, administrator, data={"description": empty}, product=published_product
+    )
+    assert error.error_code == "PUBLISH_REQUIRES_DESCRIPTION"
 
 
 # --- variants ---

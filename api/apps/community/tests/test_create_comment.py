@@ -96,7 +96,7 @@ def test_fourth_level_raises_comment_too_deep(product, regular_user):
 
 
 def test_parent_from_other_product_is_invalid(product, category, regular_user):
-    other = Product.objects.create(name="Inny", category=category, is_published=True)
+    other = Product.objects.create(name="Inny", category=category, status=Product.Status.PUBLISHED)
     foreign_parent = make_comment(other, regular_user)
 
     with pytest.raises(AppError) as excinfo:
@@ -123,7 +123,7 @@ def test_unknown_parent_is_invalid(product, regular_user):
 
 
 def test_unpublished_product_raises_product_not_published(product, administrator):
-    product.is_published = False
+    product.status = Product.Status.DRAFT
     product.save()
 
     with pytest.raises(AppError) as excinfo:

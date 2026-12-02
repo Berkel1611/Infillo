@@ -16,7 +16,6 @@ from apps.catalog.models import (
     CategoryModerator,
     Product,
     ProductVariant,
-    empty_description,
 )
 from apps.catalog.rich_text import is_empty_description
 from apps.core.exceptions import AppError
@@ -271,7 +270,8 @@ def product_availability(variants: Iterable[ProductVariant]) -> Availability:
 
 
 VARIANT_FIELDS = ("color", "material", "size", "price", "stock", "made_to_order")
-PRODUCT_FIELDS = ("name", "description", "category_id", "is_published")
+# `status` is deliberately absent: a save never changes it (only the transition services do)
+PRODUCT_FIELDS = ("name", "description", "category_id")
 
 
 COMBINATION_FIELDS = ("color", "material", "size")
@@ -328,6 +328,14 @@ def _sync_variants(product: Product, items: list[dict[str, Any]]) -> None:
             )
 
 
+def check_publishable(*, variant_count: int, description: dict) -> None:
+    """The rules for a product that is (or is about to become) visible in the shop."""
+    if variant_count == 0:
+        raise AppError("PUBLISH_REQUIRES_VARIANT", 400)
+    if is_empty_description(description):
+        raise AppError("PUBLISH_REQUIRES_DESCRIPTION", 400)
+
+
 def save_product(user, *, data: dict[str, Any], product: Product | None = None) -> Product:
     """Creates a product (`product=None`) or applies `data` to it; a missing key means
     "unchanged", `variants` present means "replace the whole list".
@@ -343,19 +351,16 @@ def save_product(user, *, data: dict[str, Any], product: Product | None = None) 
     if category_id not in managed:
         raise AppError("CATEGORY_NOT_MANAGED", 403)
 
-    # Publishing rules apply to the state the product will have after this save
+    # A published product must stay sellable, so the publishing rules apply to the state it
+    # will have after this save. A draft or pending product is checked later, when it is
+    # submitted or published, so it can be saved in any state.
     variants = data.get("variants")
-    is_published = data.get("is_published", product.is_published if product else False)
-    description = data.get("description", product.description if product else empty_description())
-    if is_published:
-        if variants is not None:
-            variant_count = len(variants)
-        else:
-            variant_count = product.variants.count() if product else 0
-        if variant_count == 0:
-            raise AppError("PUBLISH_REQUIRES_VARIANT", 400)
-        if is_empty_description(description):
-            raise AppError("PUBLISH_REQUIRES_DESCRIPTION", 400)
+    if product is not None and product.status == Product.Status.PUBLISHED:
+        variant_count = len(variants) if variants is not None else product.variants.count()
+        check_publishable(
+            variant_count=variant_count,
+            description=data.get("description", product.description),
+        )
 
     with transaction.atomic():  # the product and its variants are saved together or not at all
         if product is None:
