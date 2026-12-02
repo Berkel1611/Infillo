@@ -16,6 +16,8 @@ export type Notification = {
   created_at: string;
 };
 
+export const PAGE_SIZE = 20; // the API default (StandardPagination)
+
 export type NotificationsQuery = {
   page: number;
   pageSize: number;
