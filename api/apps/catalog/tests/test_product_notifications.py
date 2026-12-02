@@ -213,3 +213,23 @@ def test_a_refused_change_creates_no_notification(
         publish_product(scoped_moderator, no_variants.pk)
 
     assert not Notification.objects.exists()
+
+
+# --- the actor is not told about their own action ---
+
+
+def test_an_admin_who_submits_does_not_notify_themselves(administrator, other_admin, category):
+    product = make_product(category)
+
+    submit_product(administrator, product.pk)
+
+    assert recipients("PRODUCT_SUBMITTED") == {"admin2"}
+
+
+@pytest.mark.parametrize("action", ["publish", "reject"])
+def test_an_admin_deciding_about_their_own_submission_is_not_told(administrator, category, action):
+    product = make_product(category, PENDING, submitted_by=administrator)
+
+    {"publish": publish_product, "reject": reject_product}[action](administrator, product.pk)
+
+    assert not Notification.objects.exists()

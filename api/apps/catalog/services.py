@@ -403,9 +403,11 @@ def _locked_product(product_id: int) -> Product:
     return product
 
 
-def _active_admins():
-    """Admins who can still act on a notification: blocked accounts are skipped."""
-    return User.objects.filter(is_superuser=True, is_active=True)
+def _active_admins(*, except_user=None):
+    """Admins who can still act on a notification: blocked accounts are skipped, and so is
+    `except_user` (whoever did the thing needs no message about it)."""
+    admins = User.objects.filter(is_superuser=True, is_active=True)
+    return admins if except_user is None else admins.exclude(pk=except_user.pk)
 
 
 def _notify_transition(actor, product: Product, action: Action, previous_status: str) -> None:
@@ -414,7 +416,10 @@ def _notify_transition(actor, product: Product, action: Action, previous_status:
     params = {"product_id": product.pk, "product_name": product.name}
     if action is Action.SUBMIT:
         notify_many(
-            _active_admins(), Kind.PRODUCT_SUBMITTED, **params, actor_username=actor.username
+            _active_admins(except_user=actor),
+            Kind.PRODUCT_SUBMITTED,
+            **params,
+            actor_username=actor.username,
         )
     elif action is Action.UNPUBLISH and actor.role != ROLE_ADMIN:
         # an admin taking a product down does not need to tell the admins
@@ -423,15 +428,16 @@ def _notify_transition(actor, product: Product, action: Action, previous_status:
         )
     elif action is Action.PUBLISH and previous_status == Product.Status.PENDING:
         # only the answer to a submission; a direct publish of a draft is nobody's "approval"
-        _notify_submitter(product, Kind.PRODUCT_APPROVED, **params)
+        _notify_submitter(product, actor, Kind.PRODUCT_APPROVED, **params)
     elif action is Action.REJECT:
         reason = {"reason": product.rejection_reason} if product.rejection_reason else {}
-        _notify_submitter(product, Kind.PRODUCT_REJECTED, **params, **reason)
+        _notify_submitter(product, actor, Kind.PRODUCT_REJECTED, **params, **reason)
 
 
-def _notify_submitter(product: Product, kind: Kind, **params: Any) -> None:
+def _notify_submitter(product: Product, actor, kind: Kind, **params: Any) -> None:
     submitter = product.submitted_by  # None when that account was deleted (SET_NULL)
-    if submitter is not None and submitter.is_active:
+    # an admin who submitted the product and then decides about it knows the answer already
+    if submitter is not None and submitter.is_active and submitter.pk != actor.pk:
         notify(submitter, kind, **params)
 
 
