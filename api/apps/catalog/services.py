@@ -9,6 +9,7 @@ from typing import Any
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
+from django.utils import timezone
 
 from apps.accounts.models import MODERATORS_GROUP, ROLE_ADMIN, ROLE_MODERATOR
 from apps.catalog.models import (
@@ -18,6 +19,7 @@ from apps.catalog.models import (
     ProductVariant,
 )
 from apps.catalog.rich_text import is_empty_description
+from apps.catalog.status_machine import Action, target_status
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
 from apps.notifications.services import notify_many
@@ -372,6 +374,92 @@ def save_product(user, *, data: dict[str, Any], product: Product | None = None) 
         if variants is not None:
             _sync_variants(product, variants)
     return product
+
+
+# --- status transitions ---
+
+
+def _locked_product(product_id: int) -> Product:
+    """The product row, locked until the surrounding transaction ends. Call it inside
+    `transaction.atomic()`. Two decisions on the same product (say, an admin publishing while
+    another rejects) queue up here, and the second one then sees the new status and is refused
+    with a 409. `of=("self",)` locks only the product table, like in community.services."""
+    product = Product.objects.select_for_update(of=("self",)).filter(pk=product_id).first()
+    if product is None:
+        raise AppError("PRODUCT_NOT_FOUND", 404)
+    return product
+
+
+def _change_status(
+    user, product_id: int, action: Action, *, admin_only: bool = False, **changes: Any
+) -> Product:
+    """The one place where a product's status changes. Checks, in this order: who (an admin, or
+    a user whose scope contains the category), whether the action is allowed in the current
+    status (409), and, for a product that is about to become visible or enter the queue, the
+    publishing rules (400). `changes` are extra fields saved together with the new status."""
+    with transaction.atomic():
+        product = _locked_product(product_id)
+        if admin_only:
+            if user.role != ROLE_ADMIN:
+                raise AppError("FORBIDDEN", 403)
+        elif product.category_id not in managed_category_ids(user):
+            raise AppError("CATEGORY_NOT_MANAGED", 403)
+
+        new_status = target_status(action, product.status)
+        if new_status != Product.Status.DRAFT:
+            check_publishable(
+                variant_count=product.variants.count(), description=product.description
+            )
+
+        product.status = new_status
+        for name, value in changes.items():
+            setattr(product, name, value)
+        # updated_at is listed too: auto_now only fires for the fields that are saved
+        product.save(update_fields=["status", *changes, "updated_at"])
+    return product
+
+
+def submit_product(user, product_id: int) -> Product:
+    """A moderator (in scope) asks for approval: draft -> pending. A new submit clears the
+    reason of an earlier rejection."""
+    return _change_status(
+        user,
+        product_id,
+        Action.SUBMIT,
+        submitted_by=user,
+        submitted_at=timezone.now(),
+        rejection_reason="",
+    )
+
+
+def publish_product(admin, product_id: int) -> Product:
+    """An admin publishes a pending product, or a draft straight away (no queue)."""
+    return _change_status(
+        admin,
+        product_id,
+        Action.PUBLISH,
+        admin_only=True,
+        reviewed_at=timezone.now(),
+        rejection_reason="",  # the database allows a reason only in a draft
+    )
+
+
+def reject_product(admin, product_id: int, reason: str = "") -> Product:
+    """An admin sends a pending product back to a draft; `reason` (already trimmed and limited
+    to 300 characters by the serializer) is shown to the moderators."""
+    return _change_status(
+        admin,
+        product_id,
+        Action.REJECT,
+        admin_only=True,
+        reviewed_at=timezone.now(),
+        rejection_reason=reason,
+    )
+
+
+def unpublish_product(user, product_id: int) -> Product:
+    """A moderator (in scope) or an admin takes a published product out of the shop."""
+    return _change_status(user, product_id, Action.UNPUBLISH)
 
 
 def category_path(category_id: int) -> list[dict[str, Any]]:
