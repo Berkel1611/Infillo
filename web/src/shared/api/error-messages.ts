@@ -29,6 +29,12 @@ const messages: Record<string, string> = {
   PUBLISH_REQUIRES_VARIANT:
     "Aby opublikować produkt, dodaj co najmniej jeden wariant.",
   PUBLISH_REQUIRES_DESCRIPTION: "Aby opublikować produkt, uzupełnij jego opis.",
+  COMMENT_NOT_FOUND: "Nie znaleziono takiego komentarza.",
+  COMMENT_TOO_DEEP: "Odpowiedzi mogą mieć najwyżej trzy poziomy.",
+  INVALID_PARENT: "Nie można odpowiedzieć na ten komentarz.",
+  COMMENT_NOT_PENDING: "Ten komentarz został już rozpatrzony.",
+  PRODUCT_NOT_PUBLISHED: "Ten produkt nie jest opublikowany.",
+  NOTIFICATION_NOT_FOUND: "Nie znaleziono takiego powiadomienia.",
   VALIDATION_ERROR: "Sprawdź dane w formularzu.",
   TOO_MANY_REQUESTS: "Zbyt wiele prób. Spróbuj ponownie za chwilę.",
   INTERNAL_ERROR: "Wystąpił błąd serwera. Spróbuj ponownie za chwilę.",
