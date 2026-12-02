@@ -160,9 +160,12 @@ export function PendingProductsPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-2">
+                      {/* All the buttons wait for a publish in progress: the callbacks of
+                          mutate() belong to the latest call only, so a second click would
+                          swallow the toast and the focus handling of the first one */}
                       <Button
                         aria-label={`Opublikuj produkt: ${product.name}`}
-                        disabled={busy}
+                        disabled={publish.isPending}
                         onClick={(event) =>
                           publishProduct(product, event.currentTarget)
                         }
@@ -173,7 +176,7 @@ export function PendingProductsPage() {
                       <Button
                         variant="outline"
                         aria-label={`Odrzuć produkt: ${product.name}`}
-                        disabled={busy}
+                        disabled={publish.isPending}
                         onClick={(event) => {
                           rejectOpener.current = event.currentTarget;
                           setRejecting(product);
@@ -201,7 +204,15 @@ export function PendingProductsPage() {
       <RejectProductDialog
         product={rejecting}
         returnFocusTo={rejectOpener}
-        onClose={() => setRejecting(null)}
+        onClose={() => {
+          setRejecting(null);
+          // After a 409 the list was refreshed under the open dialog and the row of the
+          // "Odrzuć…" button is gone: finalFocus has nothing to return to
+          const opener = rejectOpener.current;
+          if (opener) {
+            requestAnimationFrame(() => focusHeadingIfGone(opener));
+          }
+        }}
         onRejected={() => {
           setRejecting(null);
           focusHeading();

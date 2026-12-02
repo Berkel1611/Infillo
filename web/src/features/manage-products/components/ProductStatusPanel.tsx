@@ -188,7 +188,15 @@ export function ProductStatusPanel({ product }: { product: ProductDetail }) {
       <RejectProductDialog
         product={rejecting ? { id: product.id, name: product.name } : null}
         returnFocusTo={rejectOpener}
-        onClose={() => setRejecting(false)}
+        onClose={() => {
+          setRejecting(false);
+          // After a 409 the product was refetched under the open dialog and the "Odrzuć…"
+          // button may be gone: finalFocus has nothing to return to
+          const opener = rejectOpener.current;
+          if (opener) {
+            requestAnimationFrame(() => focusHeadingIfGone(opener));
+          }
+        }}
         onRejected={() => {
           setRejecting(false);
           heading.current?.focus();
