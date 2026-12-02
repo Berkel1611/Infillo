@@ -34,6 +34,10 @@ const messages: Record<string, string> = {
   INVALID_PARENT: "Nie można odpowiedzieć na ten komentarz.",
   COMMENT_NOT_PENDING: "Ten komentarz został już rozpatrzony.",
   PRODUCT_NOT_PUBLISHED: "Ten produkt nie jest opublikowany.",
+  PRODUCT_NOT_DRAFT:
+    "Ten produkt nie jest szkicem, więc nie można go zgłosić do akceptacji.",
+  PRODUCT_ALREADY_PUBLISHED: "Ten produkt jest już opublikowany.",
+  PRODUCT_NOT_PENDING: "Ten produkt nie czeka już na akceptację.",
   NOTIFICATION_NOT_FOUND: "Nie znaleziono takiego powiadomienia.",
   VALIDATION_ERROR: "Sprawdź dane w formularzu.",
   TOO_MANY_REQUESTS: "Zbyt wiele prób. Spróbuj ponownie za chwilę.",

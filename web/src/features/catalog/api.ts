@@ -8,6 +8,7 @@ import type {
   ManagedProductRow,
   Moderator,
   Page,
+  PendingProduct,
   ProductDetail,
   ProductInput,
   ProductRow,
@@ -52,4 +53,15 @@ export const productsApi = {
   create: (input: ProductInput) => api.post<ProductDetail>("/products", input),
   update: (id: number, input: Partial<ProductInput>) =>
     api.patch<ProductDetail>(`/products/${id}`, input),
+  // Status changes: the API answers with the product as GET /products/{id} would
+  submit: (id: number) => api.post<ProductDetail>(`/products/${id}/submit`),
+  publish: (id: number) => api.post<ProductDetail>(`/products/${id}/publish`),
+  unpublish: (id: number) =>
+    api.post<ProductDetail>(`/products/${id}/unpublish`),
+  /** An empty reason is not sent: the API treats it as "no reason". */
+  reject: (id: number, reason: string) =>
+    api.post<ProductDetail>(`/products/${id}/reject`, reason ? { reason } : {}),
+  /** The admin's queue, the oldest submission first. */
+  pending: (page: number) =>
+    api.get<Page<PendingProduct>>(`/products/pending?page=${page}`),
 };

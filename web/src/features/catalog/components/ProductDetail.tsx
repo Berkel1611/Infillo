@@ -88,7 +88,7 @@ function ProductView({ product }: { product: Product }) {
 
       <header className="flex flex-col gap-3">
         <h1 className="text-3xl font-semibold">{product.name}</h1>
-        {!product.is_published && (
+        {product.status !== "published" && (
           // Drafts are visible only to those who manage the category
           <span className="w-fit rounded-4xl border px-2 py-0.5 text-xs font-medium">
             Szkic: widoczny tylko dla zarządzających
@@ -136,7 +136,7 @@ function ProductView({ product }: { product: Product }) {
 
       <ProductComments
         productId={product.id}
-        isPublished={product.is_published}
+        isPublished={product.status === "published"}
       />
     </article>
   );

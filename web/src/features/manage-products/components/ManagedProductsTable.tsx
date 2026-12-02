@@ -73,7 +73,7 @@ export function ManagedProductsTable({
                   <AvailabilityBadge availability={product.availability} />
                 </TableCell>
                 <TableCell>
-                  <StatusBadge published={product.is_published} />
+                  <StatusBadge published={product.status === "published"} />
                 </TableCell>
                 <TableCell>
                   <EditLink product={product} />
@@ -97,7 +97,7 @@ export function ManagedProductsTable({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge published={product.is_published} />
+              <StatusBadge published={product.status === "published"} />
               <AvailabilityBadge availability={product.availability} />
             </div>
             <EditLink product={product} />
