@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
@@ -11,6 +13,10 @@ urlpatterns = [
     path("", include("apps.notifications.urls")),  # /notifications
     path("admin/", admin.site.urls),  # Django admin: developer tool only
 ]
+
+# Uploaded files, development only: static() adds nothing when DEBUG is False. In production
+# a web server or an object storage serves them
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
 
 handler404 = "apps.core.views.not_found"
 handler500 = "apps.core.views.server_error"

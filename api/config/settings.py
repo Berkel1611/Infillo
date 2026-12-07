@@ -4,6 +4,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -91,6 +92,11 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+
+# User uploads (product photos): the database keeps only a path relative to MEDIA_ROOT
+MEDIA_URL = "media/"
+MEDIA_ROOT = env("MEDIA_ROOT", default=str(BASE_DIR / "uploads"))
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # API paths have no trailing slash (/health, /auth/login) — same contract as before
@@ -98,6 +104,9 @@ APPEND_SLASH = False
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"])
 CORS_ALLOW_CREDENTIALS = True
+# The image upload requires this header. A custom header forces a CORS preflight, so a page
+# from another origin cannot send the multipart request at all (CSRF).
+CORS_ALLOW_HEADERS = (*default_headers, "x-infillo-upload")
 
 REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
@@ -105,7 +114,8 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.CookieJWTAuthentication"],
     # Closed by default; public views opt out with AllowAny
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    # JSON only: together with SameSite=Lax this is our CSRF protection (R1)
+    # JSON only: together with SameSite=Lax this is our CSRF protection (R1). The one exception
+    # is the image upload view, which accepts multipart and requires a custom header instead
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
 }
