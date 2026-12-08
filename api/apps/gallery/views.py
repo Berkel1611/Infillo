@@ -1,6 +1,7 @@
 from rest_framework import status
 from rest_framework.generics import GenericAPIView
 from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -13,8 +14,15 @@ from apps.gallery.serializers import (
     ImageDescriptionSerializer,
     ImageSerializer,
     ImageUploadSerializer,
+    SliderWriteSerializer,
 )
-from apps.gallery.services import add_image, delete_image, update_description
+from apps.gallery.services import (
+    add_image,
+    delete_image,
+    set_slider,
+    slider_images,
+    update_description,
+)
 
 
 class ProductScopedView(GenericAPIView):
@@ -71,3 +79,25 @@ class ProductImageView(ProductScopedView):
     def delete(self, request: Request, product_id: int, image_id: int) -> Response:
         delete_image(request.user, self.get_product().pk, image_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProductSliderView(ProductScopedView):
+    """The slider of a product: everyone who sees the product reads it, managers set it."""
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [AllowAny()]  # get_product() still hides drafts
+        return [CanManageProduct()]
+
+    def slider_response(self, images) -> Response:
+        return Response({"items": self.image_data(images, many=True)})
+
+    def get(self, request: Request, product_id: int) -> Response:
+        return self.slider_response(slider_images(self.get_product()))
+
+    def put(self, request: Request, product_id: int) -> Response:
+        product = self.get_product()
+        data = SliderWriteSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        images = set_slider(request.user, product.pk, data.validated_data["image_ids"])
+        return self.slider_response(images)
