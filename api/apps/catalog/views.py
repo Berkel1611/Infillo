@@ -1,4 +1,4 @@
-from django.db.models import Min, Q
+from django.db.models import Min
 from django.http import Http404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -38,6 +38,7 @@ from apps.catalog.services import (
     submit_product,
     unpublish_product,
     update_category,
+    visible_products,
 )
 from apps.core.exceptions import AppError
 
@@ -127,11 +128,7 @@ class ProductViewSet(viewsets.GenericViewSet):
         if self.action == "pending":
             return queryset.select_related("submitted_by").filter(status=Product.Status.PENDING)
         if self.action in DETAIL_ACTIONS:
-            # A product that is not published (draft or pending) is visible only to those who
-            # manage its category; for everybody else it does not exist (404, not 403), so ids
-            # do not reveal unpublished products
-            managed = managed_category_ids(self.request.user)
-            return queryset.filter(Q(status=Product.Status.PUBLISHED) | Q(category_id__in=managed))
+            return queryset & visible_products(self.request.user)  # 404 for the invisible
         return queryset
 
     def get_object(self):

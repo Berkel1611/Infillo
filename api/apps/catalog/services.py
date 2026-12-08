@@ -8,7 +8,7 @@ from typing import Any
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q, QuerySet
 from django.utils import timezone
 
 from apps.accounts.models import MODERATORS_GROUP, ROLE_ADMIN, ROLE_MODERATOR
@@ -243,6 +243,15 @@ def managed_category_ids(user) -> set[int]:
     for category_id in assigned:
         scope |= _descendants(children_of, category_id)
     return scope
+
+
+def visible_products(user) -> QuerySet[Product]:
+    """Products that exist for this user. A product that is not published (draft or pending) is
+    visible only to those who manage its category; for everybody else it does not exist (404,
+    not 403), so ids do not reveal unpublished products."""
+    return Product.objects.filter(
+        Q(status=Product.Status.PUBLISHED) | Q(category_id__in=managed_category_ids(user))
+    )
 
 
 class Availability(StrEnum):
