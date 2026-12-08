@@ -362,7 +362,7 @@ def save_product(user, *, data: dict[str, Any], product: Product | None = None) 
             # the status changes take, so the two never interleave. Writing only the fields of
             # `data` (below) also keeps a stale status, reason or review time from being saved
             # back over a newer one.
-            product = _locked_product(product.pk)
+            product = lock_product(product.pk)
             if product.category_id not in managed:
                 raise AppError("CATEGORY_NOT_MANAGED", 403)
 
@@ -392,7 +392,7 @@ def save_product(user, *, data: dict[str, Any], product: Product | None = None) 
 # --- status transitions ---
 
 
-def _locked_product(product_id: int) -> Product:
+def lock_product(product_id: int) -> Product:
     """The product row, locked until the surrounding transaction ends. Call it inside
     `transaction.atomic()`. Two decisions on the same product (say, an admin publishing while
     another rejects) queue up here, and the second one then sees the new status and is refused
@@ -457,7 +457,7 @@ def _change_status(
     enter the queue, the publishing rules (400). `changes` are extra fields saved together with
     the new status."""
     with transaction.atomic():
-        product = _locked_product(product_id)
+        product = lock_product(product_id)
         if admin_only:
             if user.role != ROLE_ADMIN:
                 raise AppError("FORBIDDEN", 403)
