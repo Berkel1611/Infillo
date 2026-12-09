@@ -15,6 +15,7 @@ import {
   type CarouselApi,
 } from "@/shared/ui/carousel";
 import type { GalleryImage } from "../types";
+import { ImageViewer } from "./ImageViewer";
 
 type Props = { images: GalleryImage[]; productName: string };
 
@@ -52,6 +53,7 @@ function SliderBody({ images, productName, copies, scrolls }: BodyProps) {
   const total = images.length;
   const [api, setApi] = useState<CarouselApi>();
   const [selected, setSelected] = useState(0);
+  const [viewer, setViewer] = useState({ open: false, index: 0 });
 
   useEffect(() => {
     if (!api) return;
@@ -68,58 +70,77 @@ function SliderBody({ images, productName, copies, scrolls }: BodyProps) {
   const position = (selected % total) + 1;
 
   return (
-    <Carousel
-      setApi={setApi}
-      opts={{ loop: scrolls, align: "start", watchDrag: scrolls }}
-      aria-labelledby={headingId}
-      tabIndex={0}
-      className="space-y-4 rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <h2 id={headingId} className="text-lg font-semibold">
-          Zdjęcia produktu
-        </h2>
-        {scrolls && <Controls position={position} total={total} />}
-      </div>
+    <>
+      <Carousel
+        setApi={setApi}
+        opts={{ loop: scrolls, align: "start", watchDrag: scrolls }}
+        aria-labelledby={headingId}
+        tabIndex={0}
+        className="space-y-4 rounded-2xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <h2 id={headingId} className="text-lg font-semibold">
+            Zdjęcia produktu
+          </h2>
+          {scrolls && <Controls position={position} total={total} />}
+        </div>
 
-      <CarouselContent>
-        {Array.from({ length: copies }, (_, copy) =>
-          images.map((image, index) => (
-            <CarouselItem
-              key={`${copy}-${image.id}`}
-              className="flex md:basis-1/2 lg:basis-1/3"
-              // Copies only exist to make the loop work: hide them from readers and focus
-              aria-hidden={copy > 0 || undefined}
-              inert={copy > 0}
-            >
-              <figure className="flex w-full flex-col gap-3 rounded-2xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10">
-                <div className="relative aspect-4/3 w-full overflow-hidden rounded-xl bg-muted">
-                  <Image
-                    src={image.url}
-                    alt={`${productName} — zdjęcie ${index + 1} z ${total}`}
-                    fill
-                    sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-                    unoptimized // the backend already resized it; Next would not fetch local URLs
-                    className="object-contain"
-                  />
-                </div>
-                {image.description && (
-                  <figcaption className="text-sm break-words whitespace-pre-line">
-                    {image.description}
-                  </figcaption>
-                )}
-              </figure>
-            </CarouselItem>
-          )),
+        <CarouselContent>
+          {Array.from({ length: copies }, (_, copy) =>
+            images.map((image, index) => (
+              <CarouselItem
+                key={`${copy}-${image.id}`}
+                className="flex md:basis-1/2 lg:basis-1/3"
+                // Copies only exist to make the loop work: hide them from readers and focus
+                aria-hidden={copy > 0 || undefined}
+                inert={copy > 0}
+              >
+                <figure className="flex w-full flex-col gap-3 rounded-2xl bg-card p-3 text-card-foreground ring-1 ring-foreground/10">
+                  {/* Embla swallows the click that ends a drag, so only a real click opens it */}
+                  <button
+                    type="button"
+                    onClick={() => setViewer({ open: true, index })}
+                    aria-label={`Powiększ zdjęcie ${index + 1} z ${total}`}
+                    className="relative aspect-4/3 w-full cursor-zoom-in overflow-hidden rounded-xl bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <Image
+                      src={image.url}
+                      alt=""
+                      fill
+                      sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
+                      unoptimized // the backend already resized it; Next would not fetch local URLs
+                      className="object-contain"
+                    />
+                  </button>
+                  {image.description && (
+                    <figcaption className="text-sm break-words whitespace-pre-line">
+                      {image.description}
+                    </figcaption>
+                  )}
+                </figure>
+              </CarouselItem>
+            )),
+          )}
+        </CarouselContent>
+
+        {scrolls && (
+          <p className="sr-only" aria-live="polite">
+            Zdjęcie {position} z {total}
+          </p>
         )}
-      </CarouselContent>
+      </Carousel>
 
-      {scrolls && (
-        <p className="sr-only" aria-live="polite">
-          Zdjęcie {position} z {total}
-        </p>
-      )}
-    </Carousel>
+      {/* Outside Carousel: key presses in the window bubble through the React tree, and the
+        carousel would move behind it */}
+      <ImageViewer
+        images={images}
+        productName={productName}
+        open={viewer.open}
+        index={viewer.index}
+        onIndexChange={(index) => setViewer({ open: true, index })}
+        onOpenChange={(open) => setViewer((current) => ({ ...current, open }))}
+      />
+    </>
   );
 }
 
