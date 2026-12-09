@@ -72,9 +72,7 @@ export function SliderEditorPage() {
 
   const savedIds = slider.data.items.map((image) => image.id);
   return (
-    // key: after a save (or a refresh with other data) the draft starts from the server state
     <SliderEditor
-      key={savedIds.join(",")}
       productId={productId}
       productName={product.data.name}
       images={images.data}
@@ -97,7 +95,12 @@ function SliderEditor({
   savedIds: number[];
 }) {
   const setSlider = useSetSlider();
-  const [ids, setIds] = useState(savedIds);
+  // null = no local changes: the page follows the server. The first edit starts a draft, which a
+  // refetch (window focus, another manager) must not throw away; `base` is the server state
+  // the draft was started from.
+  const [draft, setDraft] = useState<{ ids: number[]; base: string } | null>(
+    null,
+  );
   const [error, setError] = useState<unknown>(null);
   const root = useRef<HTMLDivElement>(null);
   const sliderHeading = useRef<HTMLHeadingElement>(null);
@@ -110,11 +113,18 @@ function SliderEditor({
   } | null>(null);
 
   const byId = new Map(images.map((image) => [image.id, image]));
-  // An id of an image deleted meanwhile is dropped instead of crashing the page
+  const savedKey = savedIds.join(",");
+  // An image deleted meanwhile is dropped here, so it is also dropped from what is saved:
+  // otherwise every save would be refused (IMAGE_NOT_FOUND) with no way out
+  const ids = (draft?.ids ?? savedIds).filter((id) => byId.has(id));
   const inSlider = ids.flatMap((id) => byId.get(id) ?? []);
   const others = images.filter((image) => !ids.includes(image.id));
-  const dirty =
-    ids.length !== savedIds.length || ids.some((id, i) => id !== savedIds[i]);
+  const dirty = ids.join(",") !== savedKey;
+  const changedElsewhere = draft !== null && draft.base !== savedKey;
+
+  function edit(next: number[]) {
+    setDraft({ ids: next, base: draft?.base ?? savedKey });
+  }
 
   useLayoutEffect(() => {
     const pending = pendingFocus.current;
@@ -147,17 +157,17 @@ function SliderEditor({
       target: { id, prefer: direction === -1 ? "left" : "right" },
       fallback: sliderHeading,
     };
-    setIds(next);
+    edit(next);
   }
 
   function remove(id: number) {
     pendingFocus.current = { target: null, fallback: sliderHeading };
-    setIds(ids.filter((current) => current !== id));
+    edit(ids.filter((current) => current !== id));
   }
 
   function add(id: number) {
     pendingFocus.current = { target: null, fallback: othersHeading };
-    setIds([...ids, id]);
+    edit([...ids, id]);
   }
 
   function save() {
@@ -166,7 +176,11 @@ function SliderEditor({
     setSlider.mutate(
       { productId, imageIds: ids },
       {
-        onSuccess: () => toast.success("Zapisano slider."),
+        // The hook has already refreshed the slider, so the page can follow the server again
+        onSuccess: () => {
+          setDraft(null);
+          toast.success("Zapisano slider.");
+        },
         onError: setError,
       },
     );
@@ -321,6 +335,8 @@ function SliderEditor({
         {dirty && (
           <p role="status" className="text-sm text-muted-foreground">
             Masz niezapisane zmiany.
+            {changedElsewhere &&
+              " Slider zmienił się w międzyczasie: zapisanie nadpisze tę zmianę."}
           </p>
         )}
       </div>

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ApiError } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 import { Button } from "@/shared/ui/button";
 import { FormAlert } from "@/shared/ui/form-alert";
@@ -15,6 +16,7 @@ import {
   DESCRIPTION_MAX_LENGTH,
   IMAGE_ACCEPT,
   MAX_IMAGES_PER_PRODUCT,
+  MAX_UPLOAD_BYTES,
 } from "../types";
 
 const fileClass =
@@ -47,6 +49,11 @@ export function ImageUploadForm({
     setError(null);
     if (!file) {
       setMissingFile(true);
+      return;
+    }
+    // The API refuses it anyway, but only after the whole file travelled (up to the 60 s limit)
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError(new ApiError(400, "IMAGE_TOO_LARGE"));
       return;
     }
     busy.current = true;
