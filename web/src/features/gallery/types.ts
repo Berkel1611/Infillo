@@ -7,3 +7,6 @@ export type GalleryImage = {
   height: number;
   description: string;
 };
+
+/** `GET` and `PUT /products/{id}/slider`: the images of the active slider, in order. */
+export type Slider = { items: GalleryImage[] };

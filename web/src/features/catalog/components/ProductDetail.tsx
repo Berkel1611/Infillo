@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 
 import { ProductComments } from "@/features/comments/components/ProductComments";
+import { ProductGallery } from "@/features/gallery/components/ProductGallery";
 import { ApiError } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 import { PageMessage, PageSpinner } from "@/shared/layout/page-states";
@@ -137,6 +138,8 @@ function ProductView({ product }: { product: Product }) {
           )}
         </section>
       </div>
+
+      <ProductGallery productId={product.id} productName={product.name} />
 
       <ProductComments
         productId={product.id}
