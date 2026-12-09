@@ -41,6 +41,7 @@ from apps.catalog.services import (
     visible_products,
 )
 from apps.core.exceptions import AppError
+from apps.gallery.selectors import active_slider_prefetch
 
 
 class CategoryViewSet(viewsets.GenericViewSet):
@@ -147,9 +148,12 @@ class ProductViewSet(viewsets.GenericViewSet):
         if search := params.validated_data.get("search"):
             queryset = queryset.filter(name__icontains=search)
         queryset = queryset.annotate(price_from=Min("variants__price")).order_by(*ordering)
+        # thumbnails for the whole page at once; only lists need them, so not in get_queryset
+        queryset = queryset.prefetch_related(active_slider_prefetch())
 
         page = self.paginate_queryset(queryset)
-        return self.get_paginated_response(serializer_class(page, many=True).data)
+        data = serializer_class(page, many=True, context={"request": self.request}).data
+        return self.get_paginated_response(data)
 
     def list(self, request: Request) -> Response:
         return self._page(

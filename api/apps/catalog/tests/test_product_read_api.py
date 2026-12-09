@@ -73,7 +73,14 @@ def test_list_shape_and_envelope(login, moderator):
 
     assert set(body) == {"count", "next", "previous", "results"}
     row = body["results"][0]
-    assert set(row) == {"id", "name", "category", "price_from", "availability"}
+    assert set(row) == {
+        "id",
+        "name",
+        "category",
+        "price_from",
+        "availability",
+        "thumbnail_url",
+    }
     assert row["category"] == {"id": category.id, "name": "Dom"}
     assert row["price_from"] == "49.00"
     assert row["availability"] == "AVAILABLE"
