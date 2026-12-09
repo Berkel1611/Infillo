@@ -6,6 +6,7 @@ from rest_framework.test import APIClient
 
 from apps.catalog.models import Category, CategoryModerator, Product
 from apps.gallery.models import DESCRIPTION_MAX_LENGTH, ProductImage
+from apps.gallery.processing import MAX_UPLOAD_BYTES
 from apps.gallery.services import add_image
 from apps.gallery.tests.images import make_image
 
@@ -149,6 +150,20 @@ def test_upload_without_the_header_is_refused(login, manager, product):
     response = login(manager).post(url(product.pk), {"file": photo()}, format="multipart")
 
     assert (response.status_code, code(response)) == (403, "UPLOAD_HEADER_REQUIRED")
+    assert not ProductImage.objects.exists()
+
+
+def test_upload_declared_far_too_large_is_refused_before_the_body_is_read(login, manager, product):
+    # The declared length is all the server knows before it reads the body
+    response = login(manager).post(
+        url(product.pk),
+        {"file": photo()},
+        format="multipart",
+        CONTENT_LENGTH=str(MAX_UPLOAD_BYTES * 2),
+        **HEADER,
+    )
+
+    assert (response.status_code, code(response)) == (400, "IMAGE_TOO_LARGE")
     assert not ProductImage.objects.exists()
 
 
