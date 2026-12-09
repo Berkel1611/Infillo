@@ -88,6 +88,29 @@ export function ProductFormPage({ mode }: { mode: "new" | "edit" }) {
       <h1 className="text-3xl font-semibold">
         {product.data ? `Edycja: ${product.data.name}` : "Nowy produkt"}
       </h1>
+      {product.data && (
+        // Only an existing product has images; both pages need its id
+        <nav aria-label="Zdjęcia produktu" className="flex flex-wrap gap-3">
+          <Button
+            variant="outline"
+            render={
+              <Link href={`/manage/products/${product.data.id}/images`} />
+            }
+            nativeButton={false}
+          >
+            Zdjęcia
+          </Button>
+          <Button
+            variant="outline"
+            render={
+              <Link href={`/manage/products/${product.data.id}/slider`} />
+            }
+            nativeButton={false}
+          >
+            Slider
+          </Button>
+        </nav>
+      )}
       {/* key: opening another product starts the form from scratch */}
       <ProductForm
         key={product.data?.id ?? "new"}

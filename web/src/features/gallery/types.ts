@@ -8,5 +8,10 @@ export type GalleryImage = {
   description: string;
 };
 
+/** The same limit as the API (MAX_IMAGES_PER_PRODUCT). */
+export const MAX_IMAGES_PER_PRODUCT = 20;
+export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
+export const DESCRIPTION_MAX_LENGTH = 10_000;
+
 /** `GET` and `PUT /products/{id}/slider`: the images of the active slider, in order. */
 export type Slider = { items: GalleryImage[] };
