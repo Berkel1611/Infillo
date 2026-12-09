@@ -46,6 +46,7 @@ Następnie:
 ```bash
 python manage.py migrate
 python manage.py createsuperuser   # konto administratora (e-mail, nazwa użytkownika, imię, nazwisko, hasło)
+python manage.py seed_dev          # opcjonalnie: konta testowe (admin, moderatorzy, użytkownik), tylko przy DEBUG=True
 python manage.py runserver
 ```
 
