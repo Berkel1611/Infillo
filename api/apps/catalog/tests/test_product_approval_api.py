@@ -338,6 +338,7 @@ def test_queue_row_shape(login, administrator, scoped_moderator, category):
         "category",
         "price_from",
         "availability",
+        "thumbnail_url",
         "status",
         "rejection_reason",
         "submitted_at",

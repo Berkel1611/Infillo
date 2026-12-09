@@ -1,4 +1,4 @@
-from django.db.models import Min, Q
+from django.db.models import Min
 from django.http import Http404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -38,8 +38,10 @@ from apps.catalog.services import (
     submit_product,
     unpublish_product,
     update_category,
+    visible_products,
 )
 from apps.core.exceptions import AppError
+from apps.gallery.selectors import active_slider_prefetch
 
 
 class CategoryViewSet(viewsets.GenericViewSet):
@@ -127,11 +129,7 @@ class ProductViewSet(viewsets.GenericViewSet):
         if self.action == "pending":
             return queryset.select_related("submitted_by").filter(status=Product.Status.PENDING)
         if self.action in DETAIL_ACTIONS:
-            # A product that is not published (draft or pending) is visible only to those who
-            # manage its category; for everybody else it does not exist (404, not 403), so ids
-            # do not reveal unpublished products
-            managed = managed_category_ids(self.request.user)
-            return queryset.filter(Q(status=Product.Status.PUBLISHED) | Q(category_id__in=managed))
+            return queryset & visible_products(self.request.user)  # 404 for the invisible
         return queryset
 
     def get_object(self):
@@ -150,9 +148,12 @@ class ProductViewSet(viewsets.GenericViewSet):
         if search := params.validated_data.get("search"):
             queryset = queryset.filter(name__icontains=search)
         queryset = queryset.annotate(price_from=Min("variants__price")).order_by(*ordering)
+        # thumbnails for the whole page at once; only lists need them, so not in get_queryset
+        queryset = queryset.prefetch_related(active_slider_prefetch())
 
         page = self.paginate_queryset(queryset)
-        return self.get_paginated_response(serializer_class(page, many=True).data)
+        data = serializer_class(page, many=True, context={"request": self.request}).data
+        return self.get_paginated_response(data)
 
     def list(self, request: Request) -> Response:
         return self._page(

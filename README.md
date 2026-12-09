@@ -46,10 +46,13 @@ Następnie:
 ```bash
 python manage.py migrate
 python manage.py createsuperuser   # konto administratora (e-mail, nazwa użytkownika, imię, nazwisko, hasło)
+python manage.py seed_dev          # opcjonalnie: konta testowe (admin, moderatorzy, użytkownik), tylko przy DEBUG=True
 python manage.py runserver
 ```
 
 API: http://localhost:8000, panel Django (narzędzie deweloperskie): http://localhost:8000/admin/
+
+Wgrane zdjęcia trafiają na dysk do `api/uploads/` (inny katalog: zmienna `MEDIA_ROOT` w `api/.env`), a w bazie jest tylko ścieżka. Kopia zapasowa musi obejmować bazę i ten katalog razem. Django udostępnia te pliki tylko przy `DEBUG=True`; na produkcji robi to serwer WWW albo magazyn obiektowy.
 
 ### 3. Frontend (`web/`)
 

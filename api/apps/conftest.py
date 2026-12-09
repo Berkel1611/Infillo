@@ -12,6 +12,14 @@ User = get_user_model()
 PASSWORD = "BardzoTajne1"
 
 
+@pytest.fixture(autouse=True)
+def media_root(settings, tmp_path):
+    """Files saved by a test land in a temporary directory, never in the developer's uploads.
+    `settings` here is the pytest-django fixture (restored after the test), not the module."""
+    settings.MEDIA_ROOT = tmp_path
+    return tmp_path
+
+
 @pytest.fixture
 def regular_user(db):
     return User.objects.create_user(

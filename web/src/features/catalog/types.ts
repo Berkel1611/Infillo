@@ -51,6 +51,8 @@ export type ProductRow = {
   category: CategoryRef;
   price_from: string | null;
   availability: Availability;
+  /** First image of the product's slider (a full address), or null when it has none. */
+  thumbnail_url: string | null;
 };
 
 /** Where a product is on its way to the shop: only "published" is visible to everybody. */

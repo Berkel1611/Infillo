@@ -41,6 +41,16 @@ const messages: Record<string, string> = {
   PRODUCT_STATUS_CHANGED:
     "Status tego produktu zmienił się, zanim go opublikowano. Sprawdź jego aktualny stan.",
   NOTIFICATION_NOT_FOUND: "Nie znaleziono takiego powiadomienia.",
+  IMAGE_TOO_LARGE:
+    "To zdjęcie jest za duże. Plik może mieć najwyżej 10 MB, a obraz 40 megapikseli.",
+  UNSUPPORTED_IMAGE:
+    "Ten plik nie jest obsługiwanym zdjęciem. Wgraj plik JPEG, PNG lub WebP.",
+  IMAGE_LIMIT_REACHED:
+    "Produkt ma już najwięcej zdjęć, ile można dodać (20). Usuń któreś, aby dodać następne.",
+  IMAGE_NOT_FOUND: "Nie znaleziono tego zdjęcia. Odśwież stronę.",
+  UPLOAD_HEADER_REQUIRED:
+    "Nie udało się wgrać pliku. Odśwież stronę i spróbuj ponownie.",
+  UNSUPPORTED_MEDIA_TYPE: "Serwer nie przyjął tego formatu danych.",
   VALIDATION_ERROR: "Sprawdź dane w formularzu.",
   TOO_MANY_REQUESTS: "Zbyt wiele prób. Spróbuj ponownie za chwilę.",
   INTERNAL_ERROR: "Wystąpił błąd serwera. Spróbuj ponownie za chwilę.",
@@ -63,6 +73,7 @@ const fieldMessages: Record<string, string> = {
   max_decimal_places: "Podaj najwyżej dwa miejsca po przecinku.",
   max_whole_digits: "Wartość jest za duża.",
   does_not_exist: "Wybrana pozycja nie istnieje.",
+  duplicate: "Pozycje nie mogą się powtarzać.",
   duplicate_variant:
     "Warianty nie mogą się powtarzać: kolor, materiał i rozmiar muszą się różnić.",
   // Product description: codes of the server-side allowlist (api/apps/catalog/rich_text.py)

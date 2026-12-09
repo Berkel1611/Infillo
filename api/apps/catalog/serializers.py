@@ -6,6 +6,7 @@ from rest_framework.exceptions import ErrorDetail
 from apps.catalog import rich_text
 from apps.catalog.models import Category, Product
 from apps.catalog.services import category_path, product_availability, variant_availability
+from apps.gallery.selectors import thumbnail_of
 
 
 class CategoryNodeSerializer(serializers.Serializer):
@@ -178,9 +179,17 @@ class ProductRowSerializer(serializers.Serializer):
     category = CategoryRefSerializer()
     price_from = serializers.DecimalField(max_digits=8, decimal_places=2, allow_null=True)
     availability = serializers.SerializerMethodField()
+    # Needs `request` in the context and the gallery prefetch (both done by the view)
+    thumbnail_url = serializers.SerializerMethodField()
 
     def get_availability(self, product) -> str:
         return product_availability(product.variants.all()).value
+
+    def get_thumbnail_url(self, product) -> str | None:
+        thumbnail = thumbnail_of(product)
+        return (
+            None if thumbnail is None else self.context["request"].build_absolute_uri(thumbnail.url)
+        )
 
 
 class ManagedProductRowSerializer(ProductRowSerializer):
