@@ -53,18 +53,18 @@ export function useAllOrders(query: AdminOrdersQuery) {
 /** After placing an order four things changed at once: the cart is empty, there is a new
  *  order, stock went down (product lists and details show it) and administrators got a
  *  notification. onSettled, not onSuccess: after a refusal (say, stock ran out meanwhile) the
- *  cached cart and stock are stale as well. */
+ *  cached cart and stock are stale as well. The refetches are not awaited: TanStack Query would
+ *  hold the success state (and the callbacks of the caller) back until they finish. */
 export function usePlaceOrder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: PlaceOrderInput) => ordersApi.place(input),
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: cartKeys.all }),
-        queryClient.invalidateQueries({ queryKey: orderKeys.all }),
-        queryClient.invalidateQueries({ queryKey: catalogKeys.products }),
-        queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
-      ]),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: cartKeys.all });
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.products });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+    },
   });
 }
 

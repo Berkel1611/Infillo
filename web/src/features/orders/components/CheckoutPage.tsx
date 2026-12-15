@@ -53,11 +53,14 @@ const EMPTY: ShippingAddress = {
 export function CheckoutPage() {
   const cart = useCart();
   const address = useAddress();
-  // Set once the order is placed: the cart is then empty, and without this the page would
-  // flash "empty cart" for a moment before the navigation to the order
-  const [placed, setPlaced] = useState(false);
+  // The mutation lives here, not in the form: the cart is empty right after the order, the
+  // form then disappears, and callbacks of a mutation owned by an unmounted form would not run
+  // (no toast, no redirect). This component stays mounted, so they always do.
+  const placeOrder = usePlaceOrder();
 
-  if (placed || cart.isPending || address.isPending) {
+  // After a successful order the cart is empty: wait for the navigation to the order instead
+  // of flashing "empty cart" (the form stays mounted while the order is being sent)
+  if (placeOrder.isSuccess || cart.isPending || address.isPending) {
     return <PageSpinner />;
   }
   if (cart.isError || address.isError) {
@@ -112,7 +115,7 @@ export function CheckoutPage() {
     <CheckoutForm
       cart={cart.data}
       address={address.data}
-      onPlaced={() => setPlaced(true)}
+      placeOrder={placeOrder}
     />
   );
 }
@@ -120,13 +123,12 @@ export function CheckoutPage() {
 type CheckoutFormProps = {
   cart: Cart;
   address: ShippingAddress | null;
-  onPlaced: () => void;
+  placeOrder: ReturnType<typeof usePlaceOrder>;
 };
 
-function CheckoutForm({ cart, address, onPlaced }: CheckoutFormProps) {
+function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
   const router = useRouter();
   const { data: user } = useCurrentUser();
-  const placeOrder = usePlaceOrder();
   const [remember, setRemember] = useState(address === null);
   const [generalError, setGeneralError] = useState<unknown>(null);
   // A second submit can arrive before React re-renders with `isPending`; the ref closes that gap
@@ -150,7 +152,6 @@ function CheckoutForm({ cart, address, onPlaced }: CheckoutFormProps) {
       { address: { ...data, remember }, expected_total: cart.total },
       {
         onSuccess: (order) => {
-          onPlaced();
           toast.success("Zamówienie zostało złożone.");
           router.push(`/orders/${order.id}`);
         },
