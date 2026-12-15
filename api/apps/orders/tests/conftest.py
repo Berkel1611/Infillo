@@ -2,7 +2,32 @@ from decimal import Decimal
 
 import pytest
 
+from apps.accounts.models import ShippingAddress
 from apps.catalog.models import Category, Product, ProductVariant
+from apps.orders.models import Cart, CartItem
+
+
+@pytest.fixture
+def fill_cart():
+    """fill_cart(user, variant, quantity): puts a line in the cart directly, bypassing the cart
+    rules (to build states the cart service itself refuses, like a line over the stock)."""
+
+    def _fill(user, variant, quantity=1) -> CartItem:
+        cart, _created = Cart.objects.get_or_create(user=user)
+        return CartItem.objects.create(cart=cart, variant=variant, quantity=quantity)
+
+    return _fill
+
+
+@pytest.fixture
+def profile_address(regular_user):
+    return ShippingAddress.objects.create(
+        user=regular_user,
+        street="Długa 1",
+        postal_code="15-001",
+        city="Białystok",
+        phone="500 100 200",
+    )
 
 
 @pytest.fixture

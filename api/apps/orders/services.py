@@ -1,12 +1,23 @@
 """Cart rules. The cart reserves nothing: it only refuses what can never be bought, and the real
 stock check happens again, under a row lock, when the order is placed."""
 
-from django.db import IntegrityError, transaction
+from decimal import Decimal
 
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.db.models import F
+
+from apps.accounts.models import ShippingAddress
+from apps.accounts.serializers import ShippingAddressSerializer
+from apps.accounts.services import save_shipping_address
 from apps.catalog.models import Product, ProductVariant
 from apps.catalog.services import Availability, variant_availability
 from apps.core.exceptions import AppError
-from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem
+from apps.notifications.kinds import Kind
+from apps.notifications.services import notify_many
+from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderItem
+
+User = get_user_model()
 
 
 def get_or_create_cart(user) -> Cart:
@@ -98,3 +109,110 @@ def remove_item(user, item_id: int) -> None:
     deleted, _per_model = CartItem.objects.filter(pk=item_id, cart__user=user).delete()
     if not deleted:
         raise AppError("CART_ITEM_NOT_FOUND", 404)
+
+
+# --- placing an order ---
+
+ADDRESS_FIELDS = ("street", "postal_code", "city", "phone")
+
+
+def _resolve_address(user, address: dict | None) -> dict[str, str]:
+    """The address that gets copied into the order: the one sent with the request (checked with
+    the same rules as the profile form) or else the one saved in the profile."""
+    if address is not None:
+        serializer = ShippingAddressSerializer(data=address)
+        serializer.is_valid(raise_exception=True)  # a bad postal code is a 400, as in the profile
+        return {"phone": "", **serializer.validated_data}
+    profile = ShippingAddress.objects.filter(user=user).first()
+    if profile is None:
+        raise AppError("ADDRESS_REQUIRED", 400)
+    return {name: getattr(profile, name) for name in ADDRESS_FIELDS}
+
+
+def _variant_label(variant: ProductVariant) -> str:
+    return " / ".join(part for part in (variant.color, variant.material, variant.size) if part)
+
+
+def place_order(
+    user,
+    *,
+    address: dict | None = None,
+    remember: bool = False,
+    expected_total: Decimal | None = None,
+) -> Order:
+    """Turns the cart into an order, all or nothing.
+
+    Everything that can refuse runs before the first write, under locks: the cart (so a double
+    click cannot place two orders) and the variants, locked in `id` order (so two orders that
+    share variants wait for each other instead of deadlocking). The order keeps a copy of
+    everything it needs, so the catalog and the profile may change afterwards.
+    """
+    with transaction.atomic():
+        cart = Cart.objects.select_for_update().filter(user=user).first()
+        items = list(cart.items.all()) if cart is not None else []
+        if not items:
+            raise AppError("CART_EMPTY", 400)
+        shipping = _resolve_address(user, address)
+
+        # Lock and read the variants again: the cart's own copy may be stale by now
+        variants = {
+            variant.pk: variant
+            for variant in ProductVariant.objects.select_for_update(of=("self",))
+            .select_related("product")
+            .filter(pk__in=[item.variant_id for item in items])
+            .order_by("id")
+        }
+        lines = []  # (cart line, locked variant), in variant id order
+        for item in sorted(items, key=lambda line: line.variant_id):
+            variant = variants.get(item.variant_id)
+            if variant is None or variant.product.status != Product.Status.PUBLISHED:
+                raise AppError("CART_ITEM_UNAVAILABLE", 409, variant_id=item.variant_id)
+            if not variant.made_to_order and item.quantity > variant.stock:
+                raise AppError(
+                    "INSUFFICIENT_STOCK", 409, variant_id=variant.pk, available=variant.stock
+                )
+            lines.append((item, variant))
+
+        total = sum((v.price * i.quantity for i, v in lines), Decimal("0.00"))
+        if expected_total is not None and expected_total != total:
+            raise AppError("CART_TOTAL_CHANGED", 409, total=str(total))
+
+        order = Order.objects.create(
+            user=user,
+            total=total,
+            recipient_name=f"{user.first_name} {user.last_name}".strip(),
+            **shipping,
+        )
+        OrderItem.objects.bulk_create(
+            OrderItem(
+                order=order,
+                product_id=variant.product_id,
+                variant=variant,
+                product_name=variant.product.name,
+                variant_label=_variant_label(variant),
+                unit_price=variant.price,
+                made_to_order=variant.made_to_order,
+                quantity=item.quantity,
+            )
+            for item, variant in lines
+        )
+        for item, variant in lines:
+            # Made to order: take what is on the shelf, never go below zero (the rest is printed)
+            taken = min(item.quantity, variant.stock) if variant.made_to_order else item.quantity
+            if taken:
+                # F() makes the database do the subtraction: no read-modify-write of our own
+                ProductVariant.objects.filter(pk=variant.pk).update(stock=F("stock") - taken)
+
+        if remember:
+            save_shipping_address(user, **shipping)
+        cart.items.all().delete()
+
+        admins = User.objects.filter(is_superuser=True, is_active=True).exclude(pk=user.pk)
+        notify_many(
+            admins,
+            Kind.ORDER_PLACED,
+            order_id=order.pk,
+            total=str(total),
+            customer_username=user.username,
+        )
+    return order
