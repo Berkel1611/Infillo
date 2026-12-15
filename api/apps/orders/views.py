@@ -19,7 +19,14 @@ from apps.orders.serializers import (
     OrderRowSerializer,
     OrderSerializer,
 )
-from apps.orders.services import add_to_cart, place_order, remove_item, set_item_quantity
+from apps.orders.services import (
+    add_to_cart,
+    place_order,
+    print_order,
+    remove_item,
+    set_item_quantity,
+    ship_order,
+)
 
 # No permission_classes on most views: the project default is IsAuthenticated (a guest has no
 # cart and no orders, D15). Only the administrator's list asks for more.
@@ -120,3 +127,21 @@ class OrderDetailView(APIView):
             # Someone else's order and a missing one look the same: ids give nothing away
             raise AppError("ORDER_NOT_FOUND", 404)
         return Response(OrderSerializer(order).data)
+
+
+class PrintOrderView(APIView):
+    """Administrator: queued -> printing."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request: Request, order_id: int) -> Response:
+        return Response(OrderSerializer(print_order(request.user, order_id)).data)
+
+
+class ShipOrderView(APIView):
+    """Administrator: printing -> shipped."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request: Request, order_id: int) -> Response:
+        return Response(OrderSerializer(ship_order(request.user, order_id)).data)

@@ -14,8 +14,9 @@ from apps.catalog.models import Product, ProductVariant
 from apps.catalog.services import Availability, variant_availability
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
-from apps.notifications.services import notify_many
+from apps.notifications.services import notify, notify_many
 from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderItem
+from apps.orders.status_machine import Action, target_status
 
 User = get_user_model()
 
@@ -216,3 +217,43 @@ def place_order(
             customer_username=user.username,
         )
     return order
+
+
+# --- order status ---
+
+
+def _change_status(actor, order_id: int, action: Action) -> Order:
+    """The one place an order's status changes. Who may do it is checked first, then the order
+    is locked, so two administrators pressing the same button run one after the other and the
+    second one finds the new status and is refused (409) instead of overwriting it."""
+    if not actor.is_superuser:
+        raise AppError("FORBIDDEN", 403)
+
+    with transaction.atomic():
+        # of=("self",): lock only the order row, not the (nullable) user joined for the answer
+        order = (
+            Order.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=order_id)
+            .first()
+        )
+        if order is None:
+            raise AppError("ORDER_NOT_FOUND", 404)
+
+        order.status = target_status(action, order.status)
+        order.save(update_fields=["status", "updated_at"])  # auto_now needs to be listed
+
+        customer = order.user  # None after the account was deleted
+        if customer is not None and customer.is_active and customer.pk != actor.pk:
+            notify(customer, Kind.ORDER_STATUS_CHANGED, order_id=order.pk, status=order.status)
+    return order
+
+
+def print_order(actor, order_id: int) -> Order:
+    """queued -> printing (administrators only)."""
+    return _change_status(actor, order_id, Action.PRINT)
+
+
+def ship_order(actor, order_id: int) -> Order:
+    """printing -> shipped (administrators only)."""
+    return _change_status(actor, order_id, Action.SHIP)
