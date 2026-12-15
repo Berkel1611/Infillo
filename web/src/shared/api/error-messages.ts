@@ -41,6 +41,19 @@ const messages: Record<string, string> = {
   PRODUCT_STATUS_CHANGED:
     "Status tego produktu zmienił się, zanim go opublikowano. Sprawdź jego aktualny stan.",
   NOTIFICATION_NOT_FOUND: "Nie znaleziono takiego powiadomienia.",
+  VARIANT_OUT_OF_STOCK: "Ten wariant jest wyprzedany.",
+  INSUFFICIENT_STOCK: "W magazynie nie ma tylu sztuk. Zmniejsz ilość.",
+  QUANTITY_LIMIT: "W koszyku może być najwyżej 10 sztuk jednego wariantu.",
+  CART_ITEM_NOT_FOUND: "Nie znaleziono tej pozycji w koszyku. Odśwież stronę.",
+  CART_EMPTY: "Twój koszyk jest pusty.",
+  ADDRESS_REQUIRED: "Podaj adres wysyłki.",
+  CART_ITEM_UNAVAILABLE:
+    "Któryś produkt z koszyka nie jest już dostępny. Usuń go, aby złożyć zamówienie.",
+  CART_TOTAL_CHANGED:
+    "Cena w koszyku zmieniła się. Sprawdź nową kwotę i złóż zamówienie ponownie.",
+  ORDER_NOT_FOUND: "Nie znaleziono takiego zamówienia.",
+  ORDER_NOT_QUEUED: "To zamówienie nie czeka już w kolejce do druku.",
+  ORDER_NOT_PRINTING: "To zamówienie nie jest w trakcie drukowania.",
   IMAGE_TOO_LARGE:
     "To zdjęcie jest za duże. Plik może mieć najwyżej 10 MB, a obraz 40 megapikseli.",
   UNSUPPORTED_IMAGE:

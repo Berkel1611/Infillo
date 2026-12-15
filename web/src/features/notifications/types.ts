@@ -9,7 +9,9 @@ export type NotificationKind =
   | "PRODUCT_SUBMITTED"
   | "PRODUCT_UNPUBLISHED"
   | "PRODUCT_APPROVED"
-  | "PRODUCT_REJECTED";
+  | "PRODUCT_REJECTED"
+  | "ORDER_PLACED"
+  | "ORDER_STATUS_CHANGED";
 
 /** The API stores codes and parameters, never user-facing text (see labels.ts). */
 export type Notification = {
