@@ -3,7 +3,9 @@
 import {
   CheckmarkBadge01Icon,
   Comment01Icon,
+  DeliveryBox01Icon,
   FolderLibraryIcon,
+  Invoice01Icon,
   Logout01Icon,
   Notification01Icon,
   Package01Icon,
@@ -79,6 +81,10 @@ export function UserMenu() {
           <HugeiconsIcon icon={UserSettings01Icon} aria-hidden />
           Konto
         </DropdownMenuItem>
+        <DropdownMenuItem render={<Link href="/orders" />}>
+          <HugeiconsIcon icon={Invoice01Icon} aria-hidden />
+          Moje zamówienia
+        </DropdownMenuItem>
         <DropdownMenuItem render={<Link href="/notifications" />}>
           <HugeiconsIcon icon={Notification01Icon} aria-hidden />
           Powiadomienia
@@ -100,6 +106,10 @@ export function UserMenu() {
             <DropdownMenuItem render={<Link href="/manage/products/pending" />}>
               <HugeiconsIcon icon={CheckmarkBadge01Icon} aria-hidden />
               Produkty do akceptacji
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/admin/orders" />}>
+              <HugeiconsIcon icon={DeliveryBox01Icon} aria-hidden />
+              Zamówienia klientów
             </DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/admin/categories" />}>
               <HugeiconsIcon icon={FolderLibraryIcon} aria-hidden />

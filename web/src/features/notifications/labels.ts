@@ -1,3 +1,7 @@
+import { formatPrice } from "@/features/catalog/availability";
+import { orderStatusLabels } from "@/features/orders/order-status";
+import type { OrderStatus } from "@/features/orders/types";
+
 import type { Notification } from "./types";
 
 type Description = { text: string; href: string };
@@ -11,6 +15,17 @@ function text(params: Notification["params"], key: string): string | null {
 function productId(params: Notification["params"]): number | null {
   const value = params.product_id;
   return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+function orderId(params: Notification["params"]): number | null {
+  const value = params.order_id;
+  return typeof value === "number" && Number.isInteger(value) ? value : null;
+}
+
+// ` nr 7` after the word "zamówienie", or nothing when the snapshot has no id
+function orderNumber(params: Notification["params"]): string {
+  const id = orderId(params);
+  return id === null ? "" : ` nr ${id}`;
 }
 
 function productPart(params: Notification["params"]): string {
@@ -96,6 +111,26 @@ export function describeNotification(n: Notification): Description {
       return {
         text: `Twój produkt${quotedName(params)} został odrzucony.${reason === null ? "" : ` Powód: ${reason}`}`,
         href: manageHref(params),
+      };
+    }
+    case "ORDER_PLACED": {
+      const total = text(params, "total");
+      const customer = text(params, "customer_username");
+      return {
+        text: `Nowe zamówienie${orderNumber(params)}${total === null ? "" : ` na kwotę ${formatPrice(total)}`}${customer === null ? "" : ` od ${customer}`}.`,
+        href: "/admin/orders",
+      };
+    }
+    case "ORDER_STATUS_CHANGED": {
+      const status = text(params, "status");
+      const label =
+        status !== null && status in orderStatusLabels
+          ? orderStatusLabels[status as OrderStatus]
+          : null;
+      const id = orderId(params);
+      return {
+        text: `Zamówienie${orderNumber(params)}${label === null ? " zmieniło status" : ` ma teraz status: ${label}`}.`,
+        href: id === null ? "/orders" : `/orders/${id}`,
       };
     }
     case "ROLE_CHANGED": {

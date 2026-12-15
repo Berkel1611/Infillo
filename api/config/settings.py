@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.community",
     "apps.gallery",
+    "apps.orders",
 ]
 
 # Must be set before the first migrate

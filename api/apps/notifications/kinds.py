@@ -15,3 +15,5 @@ class Kind(StrEnum):
     PRODUCT_UNPUBLISHED = "PRODUCT_UNPUBLISHED"  # a moderator took a product down
     PRODUCT_APPROVED = "PRODUCT_APPROVED"  # to the moderator who submitted it
     PRODUCT_REJECTED = "PRODUCT_REJECTED"  # same, with the reason
+    ORDER_PLACED = "ORDER_PLACED"  # to the active administrators (not the buyer)
+    ORDER_STATUS_CHANGED = "ORDER_STATUS_CHANGED"  # to the customer, with the new status

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
+import { AddToCart } from "@/features/cart/components/AddToCart";
 import { ProductComments } from "@/features/comments/components/ProductComments";
 import { ProductGallery } from "@/features/gallery/components/ProductGallery";
 import { ApiError } from "@/shared/api/client";
@@ -120,6 +121,10 @@ function ProductView({ product }: { product: Product }) {
             missing={missingGroupLabels(groups, selection)}
             hasVariants={product.variants.length > 0}
           />
+          {/* Only a published product can be bought; managers see drafts, which have no cart */}
+          {product.status === "published" && product.variants.length > 0 && (
+            <AddToCart variant={variant} returnTo={`/products/${product.id}`} />
+          )}
         </aside>
 
         <section
