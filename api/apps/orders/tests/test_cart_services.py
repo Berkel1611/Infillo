@@ -196,3 +196,33 @@ def test_cart_view_uses_a_constant_number_of_queries(regular_user, product):
         return len(captured)
 
     assert queries_for(1) == queries_for(5)
+
+
+# --- cart row lock: cart changes line up with placing an order ---
+
+
+def cart_row_locked(captured) -> bool:
+    """True when a SELECT ... FOR UPDATE on the cart table itself ran (not on its lines)."""
+    return any(
+        "FOR UPDATE" in query["sql"] and 'FROM "orders_cart" ' in query["sql"] for query in captured
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda user, variant, item: add_to_cart(user, variant.id, 1),
+        lambda user, variant, item: set_item_quantity(user, item.id, 2),
+        lambda user, variant, item: remove_item(user, item.id),
+    ],
+    ids=["add", "set_quantity", "remove"],
+)
+def test_every_cart_change_locks_the_cart_row(regular_user, variant, fill_cart, change):
+    # place_order holds this lock while it reads and empties the cart; a change that does not
+    # ask for it could slip in between and be lost
+    item = fill_cart(regular_user, variant, 1)
+
+    with CaptureQueriesContext(connection) as captured:
+        change(regular_user, variant, item)
+
+    assert cart_row_locked(captured)

@@ -28,6 +28,14 @@ def get_or_create_cart(user) -> Cart:
     return cart
 
 
+def _lock_cart(user) -> Cart:
+    """The user's cart with its row locked until the transaction ends. place_order holds the
+    same lock while it reads and empties the cart, so a change made at that moment waits for
+    it instead of being deleted with the ordered lines. Always taken before any line lock."""
+    get_or_create_cart(user)
+    return Cart.objects.select_for_update().get(user=user)
+
+
 def _purchasable_variant(variant_id: int) -> ProductVariant:
     """The variant of a published product, or 404. Drafts and pending products look the same as
     ids that do not exist, like everywhere else in the shop."""
@@ -55,8 +63,8 @@ def _add(user, variant_id: int, quantity: int) -> None:
     if variant_availability(variant.stock, variant.made_to_order) is Availability.OUT_OF_STOCK:
         raise AppError("VARIANT_OUT_OF_STOCK", 409)
 
-    cart = get_or_create_cart(user)
-    # The lock makes two quick clicks on "add" count one after the other
+    cart = _lock_cart(user)
+    # The line lock makes two quick clicks on "add" count one after the other
     item = CartItem.objects.select_for_update().filter(cart=cart, variant=variant).first()
     total = (item.quantity if item else 0) + quantity
     _check_quantity(variant, total)
@@ -84,6 +92,7 @@ def add_to_cart(user, variant_id: int, quantity: int = 1) -> None:
 
 def _own_item(user, item_id: int) -> CartItem:
     """A line of the user's own cart, locked. Someone else's line looks like a missing one."""
+    Cart.objects.select_for_update().filter(user=user).first()  # the cart first, like place_order
     item = (
         CartItem.objects.select_for_update(of=("self",))
         .select_related("variant")
@@ -107,9 +116,9 @@ def set_item_quantity(user, item_id: int, quantity: int) -> None:
 
 
 def remove_item(user, item_id: int) -> None:
-    deleted, _per_model = CartItem.objects.filter(pk=item_id, cart__user=user).delete()
-    if not deleted:
-        raise AppError("CART_ITEM_NOT_FOUND", 404)
+    with transaction.atomic():
+        item = _own_item(user, item_id)
+        item.delete()
 
 
 # --- placing an order ---
@@ -206,7 +215,8 @@ def place_order(
 
         if remember:
             save_shipping_address(user, **shipping)
-        cart.items.all().delete()
+        # Only what was ordered: a line that is not in this order must not disappear with it
+        CartItem.objects.filter(pk__in=[item.pk for item in items]).delete()
 
         admins = User.objects.filter(is_superuser=True, is_active=True).exclude(pk=user.pk)
         notify_many(

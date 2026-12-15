@@ -12,7 +12,7 @@ from apps.accounts.models import ShippingAddress
 from apps.catalog.models import Product, ProductVariant
 from apps.core.exceptions import AppError
 from apps.notifications.models import Notification
-from apps.orders.models import CartItem, Order
+from apps.orders.models import Cart, CartItem, Order, OrderItem
 from apps.orders.services import place_order
 
 pytestmark = pytest.mark.django_db
@@ -298,3 +298,26 @@ def test_the_buyer_is_not_notified_about_their_own_order(variant, fill_cart):
 
     recipients = {n.recipient_id for n in Notification.objects.filter(kind="ORDER_PLACED")}
     assert recipients == {other.id}
+
+
+def test_a_line_that_appears_during_the_order_is_not_thrown_away(
+    regular_user, variant, made_to_order_variant, fill_cart, monkeypatch
+):
+    # A line that was not part of the order must stay in the cart. The cart lock keeps such
+    # changes out in practice; this pins the second line of defence: only the ordered lines go
+    fill_cart(regular_user, variant, 1)
+    original = OrderItem.objects.bulk_create
+
+    def create_then_add_a_line(*args, **kwargs):
+        result = original(*args, **kwargs)
+        CartItem.objects.create(
+            cart=Cart.objects.get(user=regular_user), variant=made_to_order_variant, quantity=1
+        )
+        return result
+
+    monkeypatch.setattr(OrderItem.objects, "bulk_create", create_then_add_a_line)
+
+    place_order(regular_user, address=ADDRESS)
+
+    left = CartItem.objects.filter(cart__user=regular_user)
+    assert [line.variant_id for line in left] == [made_to_order_variant.id]
