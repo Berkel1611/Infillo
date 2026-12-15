@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { PAGE_SIZE } from "@/features/catalog/types";
 import { formatPrice } from "@/features/catalog/availability";
+import { ApiError } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 import { PageMessage, PageSpinner } from "@/shared/layout/page-states";
 import { Button } from "@/shared/ui/button";
@@ -23,6 +24,26 @@ export function OrdersPage() {
 
   if (isPending) {
     return <PageSpinner />;
+  }
+  // The API answers 404 for a page that no longer exists: offer a way back, not a dead error
+  if (
+    isError &&
+    page > 1 &&
+    error instanceof ApiError &&
+    error.status === 404
+  ) {
+    return (
+      <PageMessage
+        icon={Invoice01Icon}
+        title="Ta strona już nie istnieje"
+        description="Lista zamówień się zmieniła."
+        action={
+          <Button onClick={() => setPage(1)}>
+            Przejdź do pierwszej strony
+          </Button>
+        }
+      />
+    );
   }
   if (isError) {
     return (

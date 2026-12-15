@@ -7,6 +7,7 @@ import { toast } from "sonner";
 
 import { formatPrice } from "@/features/catalog/availability";
 import { PAGE_SIZE } from "@/features/catalog/types";
+import { ApiError } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 import { PageMessage, PageSpinner } from "@/shared/layout/page-states";
 import { Button } from "@/shared/ui/button";
@@ -36,12 +37,20 @@ export function AdminOrdersPage() {
     status: null,
     page: 1,
   });
-  const { data, isPending, isError, isPlaceholderData, refetch } =
+  const { data, error, isPending, isError, isPlaceholderData, refetch } =
     useAllOrders(query);
   const printOrder = usePrintOrder();
   const shipOrder = useShipOrder();
   const heading = useRef<HTMLHeadingElement>(null);
   const busy = printOrder.isPending || shipOrder.isPending;
+
+  // Advancing the last order of a later page (or of a filtered list) removes that page: the
+  // API answers 404 for a page that does not exist, so we offer a way back, not a dead error
+  const pageGone =
+    isError &&
+    query.page > 1 &&
+    error instanceof ApiError &&
+    error.status === 404;
 
   function advance(id: number, status: OrderStatus) {
     const mutation = status === "queued" ? printOrder : shipOrder;
@@ -97,6 +106,18 @@ export function AdminOrdersPage() {
 
       {isPending ? (
         <PageSpinner />
+      ) : pageGone ? (
+        <PageMessage
+          icon={Invoice01Icon}
+          title="Ta strona już nie istnieje"
+          description="Lista zamówień się zmieniła."
+          action={
+            <Button onClick={() => setQuery((q) => ({ ...q, page: 1 }))}>
+              Przejdź do pierwszej strony
+            </Button>
+          }
+          heading="h2"
+        />
       ) : isError ? (
         <PageMessage
           icon={CloudAlertIcon}
