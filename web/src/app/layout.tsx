@@ -7,6 +7,7 @@ import { QueryProvider } from "@/shared/api/query-provider";
 import { AppShell } from "@/shared/layout/AppShell";
 import { SessionExpiryListener } from "@/features/auth/components/SessionExpiryListener";
 import { UserMenu } from "@/features/auth/components/UserMenu";
+import { CartLink } from "@/features/cart/components/CartLink";
 import { NotificationBell } from "@/features/notifications/components/NotificationBell";
 import { Toaster } from "@/shared/ui/sonner";
 
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <AppShell
             headerActions={
               <>
+                <CartLink />
                 <NotificationBell />
                 <UserMenu />
               </>
