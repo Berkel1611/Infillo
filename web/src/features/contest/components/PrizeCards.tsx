@@ -3,9 +3,9 @@ import { PRIZES } from "../data";
 export function PrizeCards() {
   return (
     <section className="mt-10">
-      {/* Violation #4: a second h1 on the page (see also ContestHero) */}
-      <h1 className="text-2xl font-semibold">Do wygrania</h1>
-      {/* Violation #5: the fixed-width box cuts its content when the page is zoomed */}
+      {/* Violation #4: a second h1 on the page, tiny as well (see also ContestHero) */}
+      <h1 className="wcag-heading-tiny">Do wygrania</h1>
+      {/* Violation #5: the fixed-width box cuts its content, the cards overlap */}
       <div className="wcag-fixed mt-4">
         <ul className="grid grid-cols-3 gap-4">
           {PRIZES.map((prize) => (
