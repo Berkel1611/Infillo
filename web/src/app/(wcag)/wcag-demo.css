@@ -1,0 +1,5 @@
+/*
+ * Styles of the intentionally inaccessible contest page (W-WCAG).
+ * Every selector MUST start with `.wcag-demo` so nothing leaks into the rest of the app.
+ * This file is not wrapped in `@layer`, so it wins over the `@layer base` rules in globals.css.
+ */
