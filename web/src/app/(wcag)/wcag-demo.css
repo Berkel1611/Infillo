@@ -3,3 +3,77 @@
  * Every selector MUST start with `.wcag-demo` so nothing leaks into the rest of the app.
  * This file is not wrapped in `@layer`, so it wins over the `@layer base` rules in globals.css.
  */
+
+/* Intentional WCAG violation #1: no visible focus (2.4.7 Focus Visible) */
+.wcag-demo :focus,
+.wcag-demo :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* A plain white surface, so the contrast of the grey text below is known (about 2.4:1) */
+.wcag-demo .wcag-surface {
+  background: #ffffff;
+  color: #1a1a1a;
+}
+
+/* Intentional WCAG violation #2: insufficient contrast, #a8a8a8 on #ffffff (1.4.3 Contrast) */
+.wcag-demo .wcag-muted {
+  color: #a8a8a8;
+}
+.wcag-demo .wcag-button {
+  background-color: #ffffff;
+  color: #b5b5b5;
+  border: 1px solid #dcdcdc;
+}
+.wcag-demo .wcag-field {
+  background-color: #ffffff;
+  color: #a8a8a8;
+  border-color: #dcdcdc;
+}
+.wcag-demo .wcag-field::placeholder {
+  color: #c8c8c8;
+}
+
+/* Intentional WCAG violation #3: information by colour only (1.4.1 Use of Color) */
+.wcag-demo .wcag-status-dot {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+}
+.wcag-demo .wcag-status-dot[data-status="accepted"] {
+  background: #2e9e4f;
+}
+.wcag-demo .wcag-status-dot[data-status="rejected"] {
+  background: #d33b3b;
+}
+/* Required fields: the red label is the only marker, no asterisk, no text, no aria-required */
+.wcag-demo .wcag-required {
+  color: #d33b3b;
+}
+
+/* Intentional WCAG violation #5: content overlaps or is cut off when zoomed (1.4.4, 1.4.10) */
+.wcag-demo .wcag-fixed {
+  width: 960px;
+  /* Keeps the page itself from scrolling sideways: the box clips its content instead */
+  max-width: 100%;
+  overflow: hidden;
+}
+.wcag-demo .wcag-prize-card {
+  position: relative;
+  height: 120px;
+  overflow: hidden;
+  padding: 12px;
+  font-size: 14px;
+  border-radius: 16px;
+}
+.wcag-demo .wcag-prize-caption {
+  position: absolute;
+  right: 8px;
+  bottom: -6px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #6b6b6b;
+}
