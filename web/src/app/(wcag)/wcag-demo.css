@@ -22,6 +22,29 @@
   outline-offset: 2px;
 }
 
+/*
+ * Intentional WCAG violation (W-WCAG +0.5): an unpredictable menu (ContestMenu). It floats in
+ * the top right corner and jumps to the opposite (bottom left) corner on a narrow window.
+ */
+.wcag-demo .wcag-contest-menu {
+  position: fixed;
+  top: 96px;
+  right: 16px;
+  z-index: 20;
+}
+.wcag-demo .wcag-contest-menu-list {
+  background: #ffffff;
+  border-color: #eeeeee;
+}
+@media (max-width: 899px) {
+  .wcag-demo .wcag-contest-menu {
+    top: auto;
+    right: auto;
+    bottom: 16px;
+    left: 16px;
+  }
+}
+
 /* A plain white surface, so the contrast of the pale text below is known */
 .wcag-demo .wcag-surface {
   background: #ffffff;

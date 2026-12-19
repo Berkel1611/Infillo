@@ -1,8 +1,9 @@
 import { SUBMISSIONS } from "../data";
+import { SECTION_IDS } from "../sections";
 
 export function SubmissionList() {
   return (
-    <section className="mt-10">
+    <section id={SECTION_IDS.submissions} className="mt-10">
       {/* Violation #4: h2 after the h4 above (heading order is broken) and tiny */}
       <h2 className="wcag-heading-tiny">Zgłoszenia</h2>
       {/* Violation #3: the legend itself names the colours and nothing else marks a status */}

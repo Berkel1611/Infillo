@@ -1,8 +1,9 @@
 import { PRIZES } from "../data";
+import { SECTION_IDS } from "../sections";
 
 export function PrizeCards() {
   return (
-    <section className="mt-10">
+    <section id={SECTION_IDS.prizes} className="mt-10">
       {/* Violation #4: a second h1 on the page, tiny as well (see also ContestHero) */}
       <h1 className="wcag-heading-tiny">Do wygrania</h1>
       {/* Violation #5: the fixed-width box cuts its content, the cards overlap */}

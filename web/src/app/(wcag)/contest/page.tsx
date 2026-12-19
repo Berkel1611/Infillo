@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ContestHero } from "@/features/contest/components/ContestHero";
+import { ContestMenu } from "@/features/contest/components/ContestMenu";
 import { EntryForm } from "@/features/contest/components/EntryForm";
 import { HowToJoin } from "@/features/contest/components/HowToJoin";
 import { KeyboardTrapPanel } from "@/features/contest/components/KeyboardTrapPanel";
@@ -19,6 +20,7 @@ export default function ContestPage() {
   return (
     // The whole page sits on white, so every grey text on it has a known contrast
     <div className="wcag-surface mx-auto max-w-6xl px-4 py-8">
+      <ContestMenu />
       <ContestHero />
       <PrizeCards />
       <HowToJoin />

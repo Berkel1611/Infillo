@@ -4,6 +4,7 @@ import { type SubmitEvent, useRef, useState } from "react";
 
 import { TAB_DEMO_CLASS, TAB_ORDER } from "../tab-order";
 import { MouseOnlyButton } from "./MouseOnlyButton";
+import { SECTION_IDS } from "../sections";
 
 const FIELD_CLASS = "wcag-field mt-1 block w-full rounded-lg border px-3 py-2";
 
@@ -35,7 +36,7 @@ export function EntryForm() {
   }
 
   return (
-    <section className="mt-10">
+    <section id={SECTION_IDS.entryForm} className="mt-10">
       <h2 className="wcag-heading-tiny">Dodaj zgłoszenie</h2>
       <form
         ref={formRef}
