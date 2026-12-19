@@ -7,3 +7,14 @@ export type Theme = {
   accent: string;
   is_default: boolean;
 };
+
+/** What an administrator enters; the server also lowercases the colors. */
+export type ThemeInput = {
+  name: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+};
+
+/** Same limit as MAX_THEMES in the API. */
+export const MAX_THEMES = 50;

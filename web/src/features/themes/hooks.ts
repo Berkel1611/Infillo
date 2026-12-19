@@ -4,6 +4,7 @@ import { currentUserKey } from "@/features/auth/hooks";
 import { refreshThemeStylesheet } from "@/shared/theme/refresh-stylesheet";
 
 import { themesApi } from "./api";
+import type { ThemeInput } from "./types";
 
 export const themesKey = ["themes"] as const;
 
@@ -23,5 +24,44 @@ export function useSetMyTheme() {
       queryClient.setQueryData(currentUserKey, user);
       refreshThemeStylesheet();
     },
+  });
+}
+
+/**
+ * After an administrator changes a theme the list is stale, and the colors on this page may
+ * be stale too (the edited theme can be the one this administrator sees). Other visitors get
+ * the change on their next page load.
+ */
+function useAfterThemeChange() {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: themesKey });
+    refreshThemeStylesheet();
+  };
+}
+
+/** Creates a theme, or edits the one with `id`. */
+export function useSaveTheme() {
+  const afterChange = useAfterThemeChange();
+  return useMutation({
+    mutationFn: ({ id, input }: { id?: number; input: ThemeInput }) =>
+      id === undefined ? themesApi.create(input) : themesApi.update(id, input),
+    onSuccess: afterChange,
+  });
+}
+
+export function useMakeDefaultTheme() {
+  const afterChange = useAfterThemeChange();
+  return useMutation({
+    mutationFn: themesApi.makeDefault,
+    onSuccess: afterChange,
+  });
+}
+
+export function useDeleteTheme() {
+  const afterChange = useAfterThemeChange();
+  return useMutation({
+    mutationFn: themesApi.remove,
+    onSuccess: afterChange,
   });
 }
