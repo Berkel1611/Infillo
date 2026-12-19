@@ -1,0 +1,105 @@
+/*
+ * Styles of the intentionally inaccessible contest page (W-WCAG).
+ * Every selector MUST start with `.wcag-demo` so nothing leaks into the rest of the app.
+ * This file is not wrapped in `@layer`, so it wins over the `@layer base` rules in globals.css.
+ */
+
+/* Intentional WCAG violation #1: no visible focus (2.4.7 Focus Visible) */
+.wcag-demo :focus,
+.wcag-demo :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* A plain white surface, so the contrast of the pale text below is known */
+.wcag-demo .wcag-surface {
+  background: #ffffff;
+  color: #1a1a1a;
+}
+
+/* Intentional WCAG violation #2: insufficient contrast (1.4.3 Contrast Minimum).
+ * Pale grey #d4d4d4 on white is about 1.5:1, pale yellow #e4e2a8 about 1.3:1 (needs 4.5:1). */
+.wcag-demo .wcag-muted {
+  color: #d4d4d4;
+}
+.wcag-demo .wcag-pale {
+  color: #e4e2a8;
+}
+.wcag-demo .wcag-button {
+  background-color: #ffffff;
+  color: #d0d0d0;
+  border: 1px solid #eeeeee;
+}
+.wcag-demo .wcag-field {
+  background-color: #ffffff;
+  color: #d4d4d4;
+  border-color: #eaeaea;
+}
+.wcag-demo .wcag-field::placeholder {
+  color: #e6e6e6;
+}
+
+/* Intentional WCAG violation #3: information by colour only (1.4.1 Use of Color) */
+.wcag-demo .wcag-status-dot {
+  display: inline-block;
+  width: 56px;
+  height: 24px;
+  flex: none;
+  border-radius: 6px;
+}
+.wcag-demo .wcag-status-dot[data-status="accepted"] {
+  background: #2e9e4f;
+}
+.wcag-demo .wcag-status-dot[data-status="rejected"] {
+  background: #d33b3b;
+}
+/* Required fields: the red label is the only marker, no asterisk, no text, no aria-required */
+.wcag-demo .wcag-required {
+  color: #d33b3b;
+}
+/* A field with an error: only a red frame and a pink fill, no message, no aria-invalid */
+.wcag-demo .wcag-field[data-invalid] {
+  border: 2px solid #d33b3b;
+  background-color: #ffe3e3;
+}
+
+/* Intentional WCAG violation #4: headings used for looks, the visual hierarchy is upside down
+ * (h1 tiny, h4 huge, h2 tiny), so the real structure and the look disagree (1.3.1, 2.4.6) */
+.wcag-demo .wcag-heading-tiny {
+  font-size: 12px;
+  font-weight: 400;
+}
+.wcag-demo .wcag-heading-huge {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+/* Intentional WCAG violation #5: content overlaps or is cut off (1.4.4, 1.4.10).
+ * Low fixed boxes, 11px text, captions pushed over the content and the next card. */
+.wcag-demo .wcag-fixed {
+  width: 960px;
+  /* Keeps the page itself from scrolling sideways: the box clips its content instead */
+  max-width: 100%;
+  overflow: hidden;
+}
+.wcag-demo .wcag-prize-card {
+  position: relative;
+  height: 70px;
+  overflow: hidden;
+  padding: 8px;
+  font-size: 11px;
+  border-radius: 16px;
+}
+.wcag-demo .wcag-prize-card + .wcag-prize-card {
+  margin-left: -24px;
+}
+.wcag-demo .wcag-prize-caption {
+  position: absolute;
+  right: -10px;
+  bottom: -14px;
+  z-index: 1;
+  font-size: 22px;
+  font-weight: 700;
+  color: #6b6b6b;
+}
