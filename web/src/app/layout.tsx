@@ -39,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       )}
     >
       <head>
-        {/* Base colors live outside the bundle so they can change without a rebuild (D16) */}
+        {/* Base colors of the visitor's theme come from the database through a route handler, outside the bundle (D17, D65) */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" href="/theme.css" />
       </head>

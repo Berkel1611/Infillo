@@ -4,6 +4,7 @@ import { useCurrentUser } from "@/features/auth/hooks";
 
 import { AddressForm } from "./AddressForm";
 import { ProfileForm } from "./ProfileForm";
+import { ThemePicker } from "./ThemePicker";
 
 export function AccountPage() {
   // Inside AuthGuard, so the user is already loaded
@@ -17,6 +18,7 @@ export function AccountPage() {
       <h1 className="text-3xl font-semibold">Konto</h1>
       <ProfileForm user={user} />
       <AddressForm />
+      <ThemePicker user={user} />
     </div>
   );
 }

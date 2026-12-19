@@ -8,6 +8,7 @@ const CODE_FIELDS: Record<string, string> = {
   EMAIL_TAKEN: "email",
   USERNAME_TAKEN: "username",
   CATEGORY_NAME_TAKEN: "name",
+  THEME_NAME_TAKEN: "name",
 };
 
 /**

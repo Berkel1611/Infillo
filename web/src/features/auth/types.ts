@@ -12,6 +12,8 @@ export type User = {
   role: UserRole;
   is_active: boolean;
   date_joined: string;
+  /** The chosen color theme; null = the default theme. */
+  theme_id: number | null;
 };
 
 export type LoginInput = {

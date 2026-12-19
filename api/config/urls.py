@@ -13,6 +13,7 @@ urlpatterns = [
     path("", include("apps.gallery.urls")),  # /products/{id}/images
     path("", include("apps.notifications.urls")),  # /notifications
     path("", include("apps.orders.urls")),  # /cart, /orders
+    path("", include("apps.themes.urls")),  # /theme, /themes
     path("admin/", admin.site.urls),  # Django admin: developer tool only
 ]
 

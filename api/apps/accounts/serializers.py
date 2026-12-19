@@ -10,6 +10,7 @@ from apps.accounts.models import (
     ShippingAddress,
     username_validator,
 )
+from apps.themes.models import Theme
 
 User = get_user_model()
 
@@ -30,6 +31,7 @@ class UserSerializer(serializers.ModelSerializer):
             "role",
             "is_active",
             "date_joined",
+            "theme_id",
         )
         read_only_fields = fields
 
@@ -80,6 +82,12 @@ class LoginSerializer(serializers.Serializer):
 
 class ProfileUpdateSerializer(ProfileFieldsSerializer):
     """PATCH /auth/me. Used with partial=True: only the fields that were sent are required."""
+
+    # Sent as `theme_id`, validated into a Theme object under the key `theme` (source). An
+    # unknown id gives a VALIDATION_ERROR on this field; null = back to the default theme
+    theme_id = serializers.PrimaryKeyRelatedField(
+        source="theme", queryset=Theme.objects.all(), allow_null=True, required=False
+    )
 
 
 class ShippingAddressSerializer(serializers.ModelSerializer):

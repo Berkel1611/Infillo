@@ -9,6 +9,7 @@ import {
   Logout01Icon,
   Notification01Icon,
   Package01Icon,
+  PaintBoardIcon,
   ShieldUserIcon,
   UserSettings01Icon,
 } from "@hugeicons/core-free-icons";
@@ -114,6 +115,10 @@ export function UserMenu() {
             <DropdownMenuItem render={<Link href="/admin/categories" />}>
               <HugeiconsIcon icon={FolderLibraryIcon} aria-hidden />
               Kategorie
+            </DropdownMenuItem>
+            <DropdownMenuItem render={<Link href="/admin/themes" />}>
+              <HugeiconsIcon icon={PaintBoardIcon} aria-hidden />
+              Motywy
             </DropdownMenuItem>
             <DropdownMenuItem render={<Link href="/admin/users" />}>
               <HugeiconsIcon icon={ShieldUserIcon} aria-hidden />

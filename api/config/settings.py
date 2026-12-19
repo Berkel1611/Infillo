@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     # Our apps
     "apps.core",
     "apps.accounts",
+    "apps.themes",
     "apps.catalog",
     "apps.notifications",
     "apps.community",

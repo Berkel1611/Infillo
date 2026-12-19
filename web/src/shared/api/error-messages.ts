@@ -12,6 +12,12 @@ const messages: Record<string, string> = {
   USER_NOT_FOUND: "Nie znaleziono użytkownika.",
   CANNOT_MODIFY_SELF: "Nie możesz zmienić własnego konta w tym miejscu.",
   CANNOT_MODIFY_ADMIN: "Nie można zmieniać kont administratorów.",
+  THEME_NOT_FOUND: "Nie znaleziono takiego motywu. Odśwież stronę.",
+  THEME_NAME_TAKEN: "Motyw o tej nazwie już istnieje. Wybierz inną nazwę.",
+  THEME_LIMIT:
+    "Można mieć najwyżej 50 motywów. Usuń któryś, aby dodać następny.",
+  THEME_IS_DEFAULT:
+    "Motyw domyślny nie może zostać usunięty. Najpierw ustaw domyślnym inny motyw.",
   CATEGORY_NOT_FOUND: "Nie znaleziono takiej kategorii.",
   CATEGORY_NAME_TAKEN:
     "Kategoria o tej nazwie już istnieje w tym miejscu. Wybierz inną nazwę.",
