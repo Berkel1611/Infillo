@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ApiError } from "@/shared/api/client";
+import { refreshThemeStylesheet } from "@/shared/theme/refresh-stylesheet";
 
 import { authApi } from "./api";
 import type { User } from "./types";
@@ -27,7 +28,11 @@ export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: authApi.login,
-    onSuccess: (user) => queryClient.setQueryData(currentUserKey, user),
+    onSuccess: (user) => {
+      queryClient.setQueryData(currentUserKey, user);
+      // The guest stylesheet had the default theme; the user may have chosen another
+      refreshThemeStylesheet();
+    },
   });
 }
 
