@@ -2,9 +2,10 @@
 
 import { type SubmitEvent, useRef, useState } from "react";
 
+import { useFormTimeout } from "../form-timeout";
+import { SECTION_IDS } from "../sections";
 import { TAB_DEMO_CLASS, TAB_ORDER } from "../tab-order";
 import { MouseOnlyButton } from "./MouseOnlyButton";
-import { SECTION_IDS } from "../sections";
 
 const FIELD_CLASS = "wcag-field mt-1 block w-full rounded-lg border px-3 py-2";
 
@@ -16,10 +17,18 @@ export function EntryForm() {
   const [invalid, setInvalid] = useState<Invalid>(VALID);
   const formRef = useRef<HTMLFormElement>(null);
 
-  function clearForm() {
+  // Wipes the fields and every message; the time limit below calls it when it runs out
+  function resetForm() {
     formRef.current?.reset();
     setInvalid(VALID);
     setSent(false);
+  }
+
+  const timeout = useFormTimeout(resetForm);
+
+  function clearForm() {
+    timeout.stop();
+    resetForm();
   }
 
   // The form sends nothing: the contest has no backend, it only shows the confirmation.
@@ -32,7 +41,11 @@ export function EntryForm() {
     const email = String(data.get("email") ?? "").trim();
     const next = { name: name === "", email: !email.includes("@") };
     setInvalid(next);
-    setSent(!next.name && !next.email);
+    const ok = !next.name && !next.email;
+    setSent(ok);
+    if (ok) {
+      timeout.stop();
+    }
   }
 
   return (
@@ -42,6 +55,7 @@ export function EntryForm() {
         ref={formRef}
         noValidate
         onSubmit={handleSubmit}
+        onInput={timeout.start}
         className="mt-3 max-w-lg space-y-4"
       >
         <div>
@@ -90,6 +104,13 @@ export function EntryForm() {
           </button>
           <MouseOnlyButton onClick={clearForm} />
         </div>
+        {/* The only hint of the time limit: pale, no role, not announced (see form-timeout.ts) */}
+        {timeout.secondsLeft !== null ? (
+          <p className="wcag-muted text-sm">
+            Czas na wypełnienie: 0:
+            {String(timeout.secondsLeft).padStart(2, "0")}
+          </p>
+        ) : null}
         {sent ? (
           <p role="status" className="wcag-muted">
             Dziękujemy! Twoje zgłoszenie zostało przyjęte.
