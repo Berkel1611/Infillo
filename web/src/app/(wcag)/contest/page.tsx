@@ -6,6 +6,7 @@ import { EntryForm } from "@/features/contest/components/EntryForm";
 import { HowToJoin } from "@/features/contest/components/HowToJoin";
 import { PrizeCards } from "@/features/contest/components/PrizeCards";
 import { SubmissionList } from "@/features/contest/components/SubmissionList";
+import { TabOrderDemo } from "@/features/contest/components/TabOrderDemo";
 import { WCAG_DEMO_ENABLED } from "@/shared/config/flags";
 
 export const metadata: Metadata = { title: "Konkurs" };
@@ -21,6 +22,7 @@ export default function ContestPage() {
       <PrizeCards />
       <HowToJoin />
       <SubmissionList />
+      <TabOrderDemo />
       <EntryForm />
     </div>
   );
