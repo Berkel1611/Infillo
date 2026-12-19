@@ -14,6 +14,7 @@ from apps.accounts.models import (
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
 from apps.notifications.services import notify
+from apps.themes.models import Theme
 
 User = get_user_model()
 
@@ -65,7 +66,10 @@ def update_profile(user, **fields):
         with transaction.atomic():
             user.save(update_fields=list(fields))  # an empty list = nothing to write
     except IntegrityError:
-        # Another request took the name between the check and the UPDATE
+        # Two causes: the chosen theme was deleted between validation and the UPDATE, or another
+        # request took the name between the check and the UPDATE
+        if user.theme_id is not None and not Theme.objects.filter(pk=user.theme_id).exists():
+            raise AppError("THEME_NOT_FOUND", 404) from None
         raise AppError("USERNAME_TAKEN", 409) from None
     return user
 

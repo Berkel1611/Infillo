@@ -1,7 +1,12 @@
+from unittest.mock import patch
+
 import pytest
+from django.db import IntegrityError
 from rest_framework.test import APIClient
 
-from apps.accounts.models import ShippingAddress
+from apps.accounts.models import ShippingAddress, User
+from apps.accounts.services import update_profile
+from apps.core.exceptions import AppError
 from apps.themes.models import Theme
 
 ADDRESS = {
@@ -263,3 +268,25 @@ def test_theme_choice_is_per_user(login, regular_user, moderator) -> None:
 
     moderator.refresh_from_db()
     assert moderator.theme_id is None
+
+
+def test_theme_deleted_before_save_is_theme_not_found_not_username_taken(regular_user) -> None:
+    # The serializer found the theme, then an administrator deleted it before the UPDATE, so the
+    # FK check fails. The FK is deferred (checked at commit), so the failure is simulated here.
+    gone = Theme(pk=999999)
+
+    with patch.object(User, "save", side_effect=IntegrityError):
+        with pytest.raises(AppError) as raised:
+            update_profile(regular_user, theme=gone)
+
+    assert raised.value.error_code == "THEME_NOT_FOUND"
+
+
+def test_integrity_error_with_an_existing_theme_is_still_username_taken(regular_user) -> None:
+    theme = make_theme()
+
+    with patch.object(User, "save", side_effect=IntegrityError):
+        with pytest.raises(AppError) as raised:
+            update_profile(regular_user, theme=theme)
+
+    assert raised.value.error_code == "USERNAME_TAKEN"

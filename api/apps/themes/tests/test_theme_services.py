@@ -4,7 +4,13 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.core.exceptions import AppError
 from apps.themes.models import Theme, get_default_theme
-from apps.themes.services import create_theme, delete_theme, make_default, update_theme
+from apps.themes.services import (
+    create_theme,
+    delete_theme,
+    effective_theme,
+    make_default,
+    update_theme,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -83,3 +89,10 @@ def test_delete_theme_refuses_the_default():
         delete_theme(get_default_theme())
 
     assert error.value.error_code == "THEME_IS_DEFAULT"
+
+
+def test_effective_theme_of_a_stale_choice_falls_back_to_the_default(regular_user):
+    # The user object was loaded, then the theme was deleted: its id no longer exists
+    regular_user.theme_id = 999999
+
+    assert effective_theme(regular_user) == get_default_theme()

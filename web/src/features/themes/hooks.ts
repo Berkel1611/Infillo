@@ -29,13 +29,15 @@ export function useSetMyTheme() {
 
 /**
  * After an administrator changes a theme the list is stale, and the colors on this page may
- * be stale too (the edited theme can be the one this administrator sees). Other visitors get
- * the change on their next page load.
+ * be stale too (the edited theme can be the one this administrator sees). The current user is
+ * stale as well: deleting the theme they had chosen resets their `theme_id` on the server.
+ * Other visitors get the change on their next page load.
  */
 function useAfterThemeChange() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: themesKey });
+    void queryClient.invalidateQueries({ queryKey: currentUserKey });
     refreshThemeStylesheet();
   };
 }
