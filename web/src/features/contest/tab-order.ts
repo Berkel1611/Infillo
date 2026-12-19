@@ -15,7 +15,8 @@ export const TAB_ORDER = {
   filter: 8,
 } as const;
 
-// The five buttons above keep a visible focus ring (see wcag-demo.css), because a button
-// shows no other sign of focus. The three text fields need none (the caret shows it), and
-// everything else on the page still has no ring (violation #1).
+// The five buttons above, and the buttons and checkbox of the keyboard trap panel, keep a
+// visible focus ring (see wcag-demo.css): without it nobody could see the scrambled order or
+// the trapped focus. The text fields need none (the caret shows it), and everything else on
+// the page still has no ring (violation #1).
 export const TAB_DEMO_CLASS = "wcag-tab-demo";

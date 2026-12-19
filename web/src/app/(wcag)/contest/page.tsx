@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ContestHero } from "@/features/contest/components/ContestHero";
 import { EntryForm } from "@/features/contest/components/EntryForm";
 import { HowToJoin } from "@/features/contest/components/HowToJoin";
+import { KeyboardTrapPanel } from "@/features/contest/components/KeyboardTrapPanel";
 import { PrizeCards } from "@/features/contest/components/PrizeCards";
 import { SubmissionList } from "@/features/contest/components/SubmissionList";
 import { TabOrderDemo } from "@/features/contest/components/TabOrderDemo";
@@ -24,6 +25,7 @@ export default function ContestPage() {
       <SubmissionList />
       <TabOrderDemo />
       <EntryForm />
+      <KeyboardTrapPanel />
     </div>
   );
 }

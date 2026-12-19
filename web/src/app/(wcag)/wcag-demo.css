@@ -12,10 +12,10 @@
 }
 
 /*
- * Exception to violation #1, only for the five buttons whose tab order is scrambled
- * (features/contest/tab-order.ts): their focus is visible, otherwise the scrambled order
- * could not be seen. The text fields do not need it, the caret shows the focus. More
- * specific than the rule above, so it wins.
+ * Exception to violation #1, only for the buttons (and one checkbox) whose focus order or
+ * trap is the point of a violation (features/contest/tab-order.ts, KeyboardTrapPanel): their
+ * focus is visible, otherwise those violations could not be seen. The text fields do not need
+ * it, the caret shows the focus. More specific than the rule above, so it wins.
  */
 .wcag-demo .wcag-tab-demo:focus-visible {
   outline: 3px solid #1a1a1a;
