@@ -36,6 +36,11 @@
   background: #ffffff;
   border-color: #eeeeee;
 }
+/* The item moves aside by a random amount under the pointer (--shift-x/--shift-y are set
+   by ContestMenu on every hover; its <li> stays put, so the pointer does not leave) */
+.wcag-demo .wcag-contest-menu-item[data-hovered="true"] {
+  transform: translate(var(--shift-x, 24px), var(--shift-y, 0));
+}
 @media (max-width: 899px) {
   .wcag-demo .wcag-contest-menu {
     top: auto;
