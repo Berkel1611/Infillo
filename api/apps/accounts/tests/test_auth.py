@@ -280,4 +280,5 @@ def test_me_returns_current_user_without_password(login, moderator) -> None:
         "role",
         "is_active",
         "date_joined",
+        "theme_id",
     }

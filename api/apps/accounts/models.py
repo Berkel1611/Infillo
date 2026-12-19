@@ -44,6 +44,12 @@ class User(AbstractUser):
     # Redefined to make them required (AbstractUser allows blank) and set our limits
     first_name = models.CharField("first name", max_length=50)
     last_name = models.CharField("last name", max_length=80)
+    # The color theme chosen in the profile. NULL = follow the default theme; deleting a theme
+    # sends its users back to the default instead of failing. related_name="+" because nobody
+    # asks a theme for its users
+    theme = models.ForeignKey(
+        "themes.Theme", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     USERNAME_FIELD = "email"  # used for login and by createsuperuser
     REQUIRED_FIELDS = ["username", "first_name", "last_name"]  # extra prompts in createsuperuser

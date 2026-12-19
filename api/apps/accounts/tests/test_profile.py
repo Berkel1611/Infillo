@@ -2,6 +2,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.accounts.models import ShippingAddress
+from apps.themes.models import Theme
 
 ADDRESS = {
     "street": "Ul. Lipowa 1/2",
@@ -184,3 +185,81 @@ def test_address_is_deleted_together_with_the_user(regular_user) -> None:
     regular_user.delete()
 
     assert not ShippingAddress.objects.exists()
+
+
+# --- theme choice: PATCH /auth/me with theme_id ---
+
+
+def make_theme(name: str = "Morski"):
+    return Theme.objects.create(name=name, primary="#112233", secondary="#445566", accent="#778899")
+
+
+def test_me_has_null_theme_id_by_default(login, regular_user) -> None:
+    response = login(regular_user).get("/auth/me")
+
+    assert response.status_code == 200
+    assert response.json()["theme_id"] is None
+
+
+def test_patch_theme_id_sets_theme(login, regular_user) -> None:
+    theme = make_theme()
+
+    response = login(regular_user).patch("/auth/me", {"theme_id": theme.id}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["theme_id"] == theme.id
+    regular_user.refresh_from_db()
+    assert regular_user.theme_id == theme.id
+
+
+def test_patch_theme_id_null_clears_choice(login, regular_user) -> None:
+    regular_user.theme = make_theme()
+    regular_user.save()
+
+    response = login(regular_user).patch("/auth/me", {"theme_id": None}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["theme_id"] is None
+    regular_user.refresh_from_db()
+    assert regular_user.theme_id is None
+
+
+def test_patch_unknown_theme_id_is_400(login, regular_user) -> None:
+    response = login(regular_user).patch("/auth/me", {"theme_id": 999999}, format="json")
+
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert [error["field"] for error in body["fields"]] == ["theme_id"]
+
+
+def test_patch_without_theme_id_keeps_choice(login, regular_user) -> None:
+    theme = make_theme()
+    regular_user.theme = theme
+    regular_user.save()
+
+    response = login(regular_user).patch("/auth/me", {"first_name": "Janusz"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["theme_id"] == theme.id
+
+
+def test_deleting_chosen_theme_resets_users(regular_user) -> None:
+    # Review Focus 1: SET_NULL, so the user simply falls back to the default theme
+    theme = make_theme()
+    regular_user.theme = theme
+    regular_user.save()
+
+    theme.delete()
+
+    regular_user.refresh_from_db()
+    assert regular_user.theme_id is None
+
+
+def test_theme_choice_is_per_user(login, regular_user, moderator) -> None:
+    theme = make_theme()
+
+    login(regular_user).patch("/auth/me", {"theme_id": theme.id}, format="json")
+
+    moderator.refresh_from_db()
+    assert moderator.theme_id is None
