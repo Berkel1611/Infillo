@@ -1,0 +1,65 @@
+"""Which allauth routes the API exposes: only the social login ones, started with a POST."""
+
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+from django.test import Client
+
+pytestmark = pytest.mark.django_db
+
+CSRF_TOKEN = "a" * 32  # any 32 letters: the cookie and the form field only have to agree
+
+
+@pytest.fixture(autouse=True)
+def provider_keys(settings):
+    """Fake keys on top of the real provider settings (scopes etc.); nothing is sent anywhere."""
+    github = {
+        **settings.SOCIALACCOUNT_PROVIDERS["github"],
+        "APPS": [{"client_id": "id", "secret": "x"}],
+    }
+    settings.SOCIALACCOUNT_PROVIDERS = {**settings.SOCIALACCOUNT_PROVIDERS, "github": github}
+
+
+def csrf_client() -> Client:
+    client = Client(enforce_csrf_checks=True)
+    client.cookies["csrftoken"] = CSRF_TOKEN
+    return client
+
+
+@pytest.mark.parametrize("path", ["/accounts/login/", "/accounts/signup/", "/accounts/logout/"])
+def test_allauth_account_pages_are_not_exposed(path: str) -> None:
+    """A second way to sign in or register would skip the rules of our own endpoints."""
+    assert Client().get(path).status_code == 404
+
+
+def test_start_requires_a_csrf_token() -> None:
+    response = Client(enforce_csrf_checks=True).post(
+        "/accounts/github/login/", {"process": "login"}
+    )
+
+    assert response.status_code == 403
+
+
+def test_start_with_a_csrf_token_redirects_to_the_portal() -> None:
+    response = csrf_client().post(
+        "/accounts/github/login/",
+        {"process": "login", "csrfmiddlewaretoken": CSRF_TOKEN},
+        HTTP_ORIGIN="http://testserver",
+    )
+
+    assert response.status_code == 302
+    target = urlparse(response.headers["Location"])
+    query = parse_qs(target.query)
+    assert (target.netloc, target.path) == ("github.com", "/login/oauth/authorize")
+    assert query["redirect_uri"] == ["http://testserver/accounts/github/login/callback/"]
+    # Without user:email a GitHub user with a private address would come back with no e-mail
+    assert "user:email" in query["scope"][0]
+
+
+def test_get_does_not_start_the_flow() -> None:
+    """Starting the flow has side effects (state in the session, redirect to another site):
+    a link or an <img> on a foreign page must not be able to trigger it."""
+    response = Client().get("/accounts/github/login/")
+
+    assert response.status_code == 200  # allauth's "continue?" page, not a redirect
+    assert "Location" not in response.headers

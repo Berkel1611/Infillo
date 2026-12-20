@@ -26,6 +26,15 @@ INSTALLED_APPS = [
     # Third-party
     "rest_framework",
     "corsheaders",
+    # Social login (etap 12): the OAuth flow only; the session it uses is turned into our JWT
+    # cookie by apps.accounts.social (spec docs/specs/2026-12-20-social-login.md)
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    "allauth.socialaccount.providers.google",
+    "allauth.socialaccount.providers.facebook",
+    "allauth.socialaccount.providers.github",
+    "allauth.socialaccount.providers.microsoft",
     # Our apps
     "apps.core",
     "apps.accounts",
@@ -63,6 +72,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "allauth.account.middleware.AccountMiddleware",  # required by allauth
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -122,6 +132,27 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
 }
+
+
+# --- Social login (allauth) ---
+# Keys of the apps registered at each portal. A portal without keys is simply not configured:
+# its button leads to an error, nothing else breaks.
+def _portal_app(name: str) -> list[dict[str, str]]:
+    client_id, secret = env(f"{name}_CLIENT_ID", default=""), env(f"{name}_SECRET", default="")
+    return [{"client_id": client_id, "secret": secret}] if client_id and secret else []
+
+
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {"APPS": _portal_app("GOOGLE"), "SCOPE": ["profile", "email"]},
+    "facebook": {"APPS": _portal_app("FACEBOOK"), "SCOPE": ["email", "public_profile"]},
+    "github": {"APPS": _portal_app("GITHUB"), "SCOPE": ["read:user", "user:email"]},
+    # "common" accepts work, school and personal Microsoft accounts
+    "microsoft": {"APPS": _portal_app("MICROSOFT"), "TENANT": "common"},
+}
+# A new account is created straight from what the portal returned (no extra signup form)
+SOCIALACCOUNT_AUTO_SIGNUP = True
+# Starting the flow with a GET is refused (it needs a POST with a CSRF token): this is the default
+SOCIALACCOUNT_LOGIN_ON_GET = False
 
 # JWT in a cookie: 8 h, no refresh token
 SIMPLE_JWT = {

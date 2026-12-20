@@ -1,3 +1,4 @@
+from allauth.urls import build_provider_urlpatterns
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -7,6 +8,10 @@ from apps.core.views import health
 
 urlpatterns = [
     path("health", health),
+    # Only the routes of the portals (/accounts/<portal>/login/ and .../login/callback/), not
+    # include("allauth.urls"): its login, signup and password pages would be a second way in,
+    # beside our own endpoints (/auth/login, /auth/register)
+    path("accounts/", include(build_provider_urlpatterns())),
     path("", include("apps.accounts.urls")),  # /auth/..., /users
     path("", include("apps.catalog.urls")),  # /categories, /products
     path("", include("apps.community.urls")),  # /products/{id}/comments, /comments/...
