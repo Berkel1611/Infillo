@@ -110,6 +110,15 @@ def test_connect_starts_the_flow_in_a_short_session(regular_user) -> None:
     assert CONNECT_REDIRECT in states
 
 
+def test_the_session_of_a_connection_expires_quickly(regular_user) -> None:
+    """If the user never comes back from the portal, the session must not linger for weeks."""
+    client = browser_of(regular_user)
+
+    connect(client)
+
+    assert client.session.get_expiry_age() <= 600
+
+
 def test_connect_leaves_no_session_behind_when_it_fails(regular_user, monkeypatch) -> None:
     from allauth.socialaccount.providers.oauth2.provider import OAuth2Provider
 
@@ -231,3 +240,19 @@ def test_disconnect_never_touches_somebody_elses_link(login, regular_user) -> No
 
     assert response.status_code == 404
     assert SocialAccount.objects.filter(user=other, provider="github").exists()
+
+
+# --- logging out ends a leftover connection session too ---
+
+
+def test_logout_also_ends_a_leftover_session(regular_user) -> None:
+    client = browser_of(regular_user)
+    connect(client)  # the user abandons the portal page, the session stays
+    assert Session.objects.exists()
+
+    response = client.post(
+        "/auth/logout", {"csrfmiddlewaretoken": client.token}, HTTP_ORIGIN=FRONTEND
+    )
+
+    assert response.status_code == 204
+    assert not Session.objects.exists()

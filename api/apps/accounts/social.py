@@ -4,6 +4,7 @@ allauth runs the OAuth flow; this adapter is where we intervene. Every refusal i
 frontend with an error code (`?error=SOCIAL_...`) instead of one of allauth's HTML pages."""
 
 from allauth.account.internal.emailkit import valid_email_or_none
+from allauth.account.models import EmailAddress
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialAccount
@@ -26,6 +27,9 @@ PUBLIC_HANDLE_PROVIDERS = frozenset({"github"})
 # Set on the short session that the "connect" view opens for a logged-in user (JWT), so that a
 # failed connection can end that session instead of leaving a logged-in session behind.
 CONNECT_SESSION_FLAG = "infillo_social_connect"
+# ... and it expires quickly: a user who never comes back from the portal must not keep a
+# logged-in Django session for weeks (it would open the admin for staff accounts)
+CONNECT_SESSION_SECONDS = 600
 # Where a finished connection goes: the view that turns the session back into the JWT cookie
 CONNECT_REDIRECT = "/auth/social/complete?next=/account"
 
@@ -88,10 +92,13 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
     def _may_link_by_email(sociallogin, existing) -> bool:
         """Linking to an account that already exists, on the strength of the e-mail alone.
 
-        All four must hold. A trusted, verified e-mail proves the person owns the address; the
-        other two stop "pre-account takeover": someone who registered with the victim's address
+        All five must hold. A trusted, verified e-mail proves the person owns the address. The
+        rest stop "pre-account takeover": someone who made an account with the victim's address
         (with a password, or through Facebook) can still sign in, so the victim must not be
-        merged into that account."""
+        merged into it. The last condition is the one the attacker cannot change: the account's
+        own e-mail record must be verified, i.e. a trusted portal vouched for that address when
+        the account was created. (Checking only the password and the links is not enough: the
+        attacker can connect an own trusted portal from the profile and disconnect Facebook.)"""
         email = sociallogin.user.email.lower()
         verified = any(
             address.verified and address.email.lower() == email
@@ -100,6 +107,9 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         return (
             sociallogin.account.provider in TRUSTED_EMAIL_PROVIDERS
             and verified
+            and EmailAddress.objects.filter(
+                user=existing, email__iexact=email, verified=True
+            ).exists()
             and not existing.has_usable_password()
             and not SocialAccount.objects.filter(user=existing)
             .exclude(provider__in=TRUSTED_EMAIL_PROVIDERS)

@@ -40,7 +40,12 @@ from apps.accounts.services import (
     update_profile,
     update_user_by_admin,
 )
-from apps.accounts.social import CONNECT_REDIRECT, CONNECT_SESSION_FLAG, frontend_error_response
+from apps.accounts.social import (
+    CONNECT_REDIRECT,
+    CONNECT_SESSION_FLAG,
+    CONNECT_SESSION_SECONDS,
+    frontend_error_response,
+)
 from apps.core.exceptions import AppError
 
 User = get_user_model()
@@ -93,6 +98,7 @@ def social_connect(request: HttpRequest, provider: str) -> HttpResponse:
         return JsonResponse({"code": "NOT_FOUND"}, status=404)  # not a portal we offer
     login(request, authenticated[0])
     request.session[CONNECT_SESSION_FLAG] = True
+    request.session.set_expiry(CONNECT_SESSION_SECONDS)
     try:
         return portal.redirect(request, AuthProcess.CONNECT, next_url=CONNECT_REDIRECT)
     except Exception:
@@ -159,6 +165,7 @@ class LogoutView(APIView):
     def post(self, request: Request) -> Response:
         response = Response(status=status.HTTP_204_NO_CONTENT)
         clear_auth_cookie(response)
+        logout(request)  # also ends a session left over from an abandoned social connection
         return response
 
 

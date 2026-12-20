@@ -6,6 +6,7 @@ return is made up), so they also check how our adapter behaves inside allauth's 
 import re
 
 import pytest
+from allauth.account.models import EmailAddress
 from allauth.core import context
 from allauth.socialaccount.adapter import get_adapter
 from allauth.socialaccount.helpers import complete_social_login, render_authentication_error
@@ -92,6 +93,14 @@ def make_user(email="jan@test.pl", username="jan", password="BardzoTajne1", **ex
     return User.objects.create_user(email=email, username=username, password=password, **extra)
 
 
+def make_portal_user(email="jan@test.pl", username="jan", verified=True):
+    """An account as a portal sign-up leaves it: no password and an e-mail record whose flag is
+    the portal's (a trusted portal sets True, Facebook never does)."""
+    user = make_user(email=email, username=username, password=None)
+    EmailAddress.objects.create(user=user, email=email, verified=verified, primary=True)
+    return user
+
+
 # --- a new account from a portal ---
 
 
@@ -171,7 +180,7 @@ def test_untrusted_portal_never_links_to_an_existing_account(portal: str) -> Non
 
 @pytest.mark.parametrize("portal", ["google", "github"])
 def test_trusted_portal_links_to_an_account_without_a_password(portal: str) -> None:
-    existing = make_user(password=None)
+    existing = make_portal_user()
 
     response, request = portal_login(portal, profile(portal, email="JAN@test.pl"))
 
@@ -195,7 +204,7 @@ def test_trusted_portal_does_not_link_to_an_account_with_a_password(portal: str)
 
 def test_trusted_portal_does_not_link_to_an_account_that_has_an_untrusted_portal() -> None:
     """The same attack made through Facebook: its owner could still sign in there."""
-    existing = make_user(password=None)
+    existing = make_portal_user()
     SocialAccount.objects.create(user=existing, provider="facebook", uid="777")
 
     response, _ = portal_login("google", profile("google"))
@@ -206,12 +215,77 @@ def test_trusted_portal_does_not_link_to_an_account_that_has_an_untrusted_portal
 
 @pytest.mark.parametrize("portal", ["google", "github"])
 def test_trusted_portal_with_an_unverified_email_does_not_link(portal: str) -> None:
-    make_user(password=None)
+    make_portal_user()
 
     response, _ = portal_login(portal, profile(portal, verified=False))
 
     assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
     assert not SocialAccount.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("portal", "verified"), [("github", True), ("google", True), ("facebook", False)]
+)
+def test_signup_records_whether_the_portal_verified_the_email(portal, verified) -> None:
+    """That record is what later decides whether the address was ever proven (see below)."""
+    portal_login(portal, profile(portal, verified=verified))
+
+    record = EmailAddress.objects.get(user=User.objects.get())
+    assert (record.email, record.verified) == ("jan@test.pl", verified)
+
+
+def test_account_whose_email_was_never_verified_is_not_linked_by_email() -> None:
+    """An account made through Facebook (flag False) must not take in a trusted portal."""
+    make_portal_user(verified=False)
+
+    response, _ = portal_login("google", profile("google"))
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+
+
+def test_account_without_any_email_record_is_not_linked_by_email() -> None:
+    """Registered with a password (or created by an admin): nobody ever proved the address."""
+    make_user(password=None)
+
+    response, _ = portal_login("google", profile("google"))
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+
+
+def test_pre_account_takeover_by_connect_and_disconnect_does_not_work() -> None:
+    """The attack: sign up through Facebook with the victim's address, connect an own GitHub
+    from the profile (no e-mail rules there), disconnect Facebook. What is left looks like a
+    clean account with a trusted portal, but the address was never verified."""
+    portal_login("facebook", profile("facebook", uid="f1", email="victim@test.pl"))
+    attacker_account = User.objects.get(email="victim@test.pl")
+    portal_login(
+        "github",
+        profile("github", uid="g-attacker", email="attacker@test.pl", handle="attacker"),
+        user=attacker_account,
+        process="connect",
+    )
+    SocialAccount.objects.filter(provider="facebook").delete()
+
+    response, request = portal_login(
+        "google", profile("google", uid="victim", email="victim@test.pl")
+    )
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+    assert not request.user.is_authenticated
+    assert not SocialAccount.objects.filter(provider="google").exists()
+
+
+def test_second_trusted_portal_joins_the_account_the_first_one_created() -> None:
+    """The honest case that must keep working: Google first, GitHub later, same verified address."""
+    portal_login("google", profile("google", uid="g1"))
+    first = User.objects.get()
+
+    response, request = portal_login("github", profile("github", uid="h1"))
+
+    assert response.status_code == 302
+    assert request.user == first
+    assert User.objects.count() == 1
+    assert set(SocialAccount.objects.values_list("provider", flat=True)) == {"google", "github"}
 
 
 def test_blocked_account_is_refused_also_when_already_linked() -> None:
