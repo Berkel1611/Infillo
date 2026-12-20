@@ -50,6 +50,45 @@
   }
 }
 
+/*
+ * Intentional WCAG violation (W-WCAG +0.5): persistent popups (ContestPopups). Small boxes in
+ * the bottom right corner, with no backdrop, so the rest of the page can still be used.
+ */
+.wcag-demo .wcag-popups {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+}
+.wcag-demo .wcag-popup {
+  position: relative;
+  min-height: 96px;
+  padding: 16px 48px 16px 16px;
+  background: #ffffff;
+  color: #1a1a1a;
+  border: 1px solid #dddddd;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+.wcag-demo .wcag-popup-close {
+  position: absolute;
+  top: 8px;
+  left: calc(100% - 40px);
+  width: 32px;
+  height: 32px;
+  line-height: 1;
+  /* Readable on purpose: white on red, about 5.6:1 (the popups break other rules, not contrast) */
+  background-color: #c62828;
+  color: #ffffff;
+  border: none;
+  font-weight: 600;
+}
+
 /* A plain white surface, so the contrast of the pale text below is known */
 .wcag-demo .wcag-surface {
   background: #ffffff;
