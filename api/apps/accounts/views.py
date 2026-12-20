@@ -1,16 +1,24 @@
+from allauth.socialaccount.adapter import get_adapter as get_socialaccount_adapter
+from allauth.socialaccount.models import SocialAccount, SocialApp
+from allauth.socialaccount.providers.base import AuthProcess
 from django.conf import settings
-from django.contrib.auth import get_user_model, logout
+from django.contrib.auth import get_user_model, login, logout
+from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.authentication import clear_auth_cookie, set_auth_cookie
+from apps.accounts.authentication import (
+    CookieJWTAuthentication,
+    clear_auth_cookie,
+    set_auth_cookie,
+)
 from apps.accounts.models import ShippingAddress
 from apps.accounts.permissions import IsAdmin
 from apps.accounts.serializers import (
@@ -28,10 +36,11 @@ from apps.accounts.services import (
     register_user,
     safe_next_path,
     save_shipping_address,
+    unlink_social_account,
     update_profile,
     update_user_by_admin,
 )
-from apps.accounts.social import frontend_error_response
+from apps.accounts.social import CONNECT_REDIRECT, CONNECT_SESSION_FLAG, frontend_error_response
 from apps.core.exceptions import AppError
 
 User = get_user_model()
@@ -65,6 +74,55 @@ def social_complete(request: HttpRequest) -> HttpResponse:
     set_auth_cookie(response, user)
     logout(request)  # from here on only the JWT identifies the user
     return response
+
+
+@require_POST
+def social_connect(request: HttpRequest, provider: str) -> HttpResponse:
+    """Starts connecting a portal account to the logged-in user.
+
+    allauth connects to the user of the SESSION, while we identify users by the JWT cookie. So a
+    short session is opened here, marked with CONNECT_SESSION_FLAG, and ended by social_complete
+    (or by the adapter when the connection fails). CSRF is enforced by the middleware, because
+    this is a plain Django view (not DRF) and the form posts from the frontend."""
+    authenticated = CookieJWTAuthentication().authenticate(request)
+    if authenticated is None:
+        return JsonResponse({"code": "NOT_AUTHENTICATED"}, status=401)
+    try:
+        portal = get_socialaccount_adapter().get_provider(request, provider)
+    except (SocialApp.DoesNotExist, ImproperlyConfigured):
+        return JsonResponse({"code": "NOT_FOUND"}, status=404)  # not a portal we offer
+    login(request, authenticated[0])
+    request.session[CONNECT_SESSION_FLAG] = True
+    try:
+        return portal.redirect(request, AuthProcess.CONNECT, next_url=CONNECT_REDIRECT)
+    except Exception:
+        logout(request)  # never leave a logged-in session behind
+        raise
+
+
+class SocialAccountsView(APIView):
+    """GET: which portals the user has connected (and whether there is a password as well)."""
+
+    def get(self, request: Request) -> Response:
+        providers = SocialAccount.objects.filter(user=request.user).values_list(
+            "provider", flat=True
+        )
+        return Response(
+            {
+                "providers": sorted(set(providers)),
+                "has_password": request.user.has_usable_password(),
+            }
+        )
+
+
+class SocialAccountDetailView(APIView):
+    """DELETE: disconnects one portal (refused when it is the last way to log in)."""
+
+    def delete(self, request: Request, provider: str) -> Response:
+        if provider not in settings.SOCIALACCOUNT_PROVIDERS:
+            raise Http404
+        unlink_social_account(request.user, provider)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class RegisterView(APIView):

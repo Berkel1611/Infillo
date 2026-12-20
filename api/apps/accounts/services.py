@@ -4,6 +4,7 @@ import re
 import secrets
 from urllib.parse import unquote
 
+from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
@@ -119,6 +120,22 @@ def safe_next_path(value: str | None) -> str:
     if value.startswith(("/login", "/register")):  # would loop back to the form
         return "/"
     return value
+
+
+def unlink_social_account(user, provider: str) -> None:
+    """Disconnects a portal from the account, unless it is the last way to log in.
+
+    The password and the connected portals are the ways in; an account left with none of them
+    could never be used again (there is no password reset)."""
+    with transaction.atomic():
+        # Lock the user's row: two parallel disconnects must not both see "another portal left"
+        User.objects.select_for_update().get(pk=user.pk)
+        accounts = SocialAccount.objects.filter(user=user)
+        if not accounts.filter(provider=provider).exists():
+            raise AppError("SOCIAL_NOT_LINKED", 404)
+        if not user.has_usable_password() and not accounts.exclude(provider=provider).exists():
+            raise AppError("SOCIAL_LAST_LOGIN_METHOD", 409)
+        accounts.filter(provider=provider).delete()
 
 
 def authenticate_user(*, login: str, password: str):
