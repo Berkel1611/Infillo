@@ -1,5 +1,9 @@
 """Business rules of the accounts app; views stay thin and only call these functions."""
 
+import re
+import secrets
+from urllib.parse import unquote
+
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
@@ -45,6 +49,60 @@ def register_user(
         # Two registrations raced past the check above; the UNIQUE constraint caught it
         _ensure_not_taken(email, username)
         raise
+
+
+# --- helpers of social login and registration without a chosen username ---
+
+USERNAME_MIN, USERNAME_MAX = 3, 30
+FIRST_NAME_MAX, LAST_NAME_MAX = 50, 80
+_NOT_USERNAME_CHARS = re.compile(r"[^\w.+-]")  # the complement of username_validator
+
+
+def _username_is_free(username: str) -> bool:
+    return not User.objects.filter(username__iexact=username).exists()
+
+
+def generate_username(*candidates: str | None) -> str:
+    """A free username: the first usable candidate, else "user" + a random number.
+
+    Candidates must be PUBLIC handles only (e.g. a GitHub login). The username is shown to
+    everybody in the community, so never offer the e-mail or the real name here.
+    The number is random, not the next one, so it does not reveal how many accounts exist."""
+    for candidate in candidates:
+        cleaned = _NOT_USERNAME_CHARS.sub("", User.normalize_username(candidate or ""))
+        if USERNAME_MIN <= len(cleaned) <= USERNAME_MAX and _username_is_free(cleaned):
+            return cleaned
+    while True:
+        generated = f"user{secrets.randbelow(990_000) + 10_000}"  # 5 or 6 digits
+        if _username_is_free(generated):
+            return generated
+
+
+def split_provider_name(first: str | None, last: str | None, name: str | None) -> tuple[str, str]:
+    """(first name, last name) from what a portal returned: both or none.
+
+    Separate fields win. Otherwise a full `name` of two or more words is split at the first
+    space ("Anna Maria Nowak" -> "Anna" + "Maria Nowak"); a single word may be a nickname, so
+    it gives nothing. Cut to the model's limits so a long value cannot break the INSERT."""
+    first, last = (first or "").strip(), (last or "").strip()
+    if not (first and last):
+        parts = (name or "").split(maxsplit=1)
+        first, last = (parts[0], parts[1].strip()) if len(parts) == 2 else ("", "")
+    return first[:FIRST_NAME_MAX], last[:LAST_NAME_MAX]
+
+
+def safe_next_path(value: str | None) -> str:
+    """An in-app path from ?next=, or "/" (never another site). Mirrors safeNextPath in the
+    frontend: a leading "//" or "/\\" is read by browsers as another host, also when the
+    slashes arrive percent-encoded, so the value is checked after decoding too."""
+    if not value or not value.startswith("/") or not value.isprintable():
+        return "/"
+    decoded = unquote(value)
+    if decoded.startswith(("//", "/\\")) or not decoded.isprintable():
+        return "/"
+    if value.startswith(("/login", "/register")):  # would loop back to the form
+        return "/"
+    return value
 
 
 def authenticate_user(*, login: str, password: str):
