@@ -163,6 +163,9 @@ SOCIALACCOUNT_STORE_TOKENS = False  # we never call the portal again, so its tok
 # would be sent after every portal sign-up, and the project has no mail server configured.
 ACCOUNT_EMAIL_VERIFICATION = "none"
 SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
+# Where allauth sends the browser after a successful login: the view that exchanges its short
+# session for our JWT cookie
+LOGIN_REDIRECT_URL = "/auth/social/complete"
 # A new account is created straight from what the portal returned (no extra signup form)
 SOCIALACCOUNT_AUTO_SIGNUP = True
 # Starting the flow with a GET is refused (it needs a POST with a CSRF token): this is the default

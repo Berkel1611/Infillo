@@ -1,5 +1,6 @@
-from django.contrib.auth import get_user_model
-from django.http import Http404, HttpRequest, JsonResponse
+from django.conf import settings
+from django.contrib.auth import get_user_model, logout
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
@@ -25,10 +26,12 @@ from apps.accounts.services import (
     authenticate_user,
     filter_users_by_role,
     register_user,
+    safe_next_path,
     save_shipping_address,
     update_profile,
     update_user_by_admin,
 )
+from apps.accounts.social import frontend_error_response
 from apps.core.exceptions import AppError
 
 User = get_user_model()
@@ -42,6 +45,26 @@ def csrf(request: HttpRequest) -> JsonResponse:
     The forms POST straight to this API (the OAuth flow runs here), so the frontend needs a
     token first. It is not a secret: it is only useful together with the cookie set here."""
     return JsonResponse({"csrfToken": get_token(request)})
+
+
+@require_GET
+def social_complete(request: HttpRequest) -> HttpResponse:
+    """The end of the social login (etap 12): allauth has just logged the user into a short
+    Django session; here it is exchanged for our JWT cookie and the session is destroyed.
+
+    This is the one place that bridges the two worlds, so it stays small. If the app ever moves
+    to Django sessions for everything, this view and `apps.accounts.social` are what goes."""
+    user = request.user
+    if not user.is_authenticated:
+        return frontend_error_response("SOCIAL_FAILED")  # opened by hand, no login behind it
+    if not user.is_active:  # the auth backend already hides such users; this is a second check
+        logout(request)
+        return frontend_error_response("SOCIAL_ACCOUNT_BLOCKED")
+    # The target is always the frontend: the host comes from settings, never from the request
+    response = HttpResponseRedirect(settings.FRONTEND_URL + safe_next_path(request.GET.get("next")))
+    set_auth_cookie(response, user)
+    logout(request)  # from here on only the JWT identifies the user
+    return response
 
 
 class RegisterView(APIView):

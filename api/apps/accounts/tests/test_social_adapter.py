@@ -341,3 +341,25 @@ def test_microsoft_accepts_personal_accounts_only(settings) -> None:
 def test_allauth_does_not_send_verification_mail(settings) -> None:
     assert settings.ACCOUNT_EMAIL_VERIFICATION == "none"
     assert settings.SOCIALACCOUNT_EMAIL_VERIFICATION == "none"
+
+
+# --- where a finished login leads ---
+
+
+def test_login_ends_at_the_social_complete_view() -> None:
+    response, _ = portal_login("github", profile("github"))
+
+    assert response.headers["Location"] == "/auth/social/complete"
+
+
+def test_next_survives_the_flow_with_its_query() -> None:
+    """The frontend asks for /auth/social/complete?next=/cart; allauth must hand that back whole
+    (including "?next="), because it is how the target page reaches social_complete."""
+    request = make_request()
+    with context.request_context(request):
+        provider = get_adapter().get_provider(request, "github")
+        sociallogin = provider.sociallogin_from_response(request, profile("github"))
+        sociallogin.state = {"process": "login", "next": "/auth/social/complete?next=/cart"}
+        response = complete_social_login(request, sociallogin)
+
+    assert response.headers["Location"] == "/auth/social/complete?next=/cart"

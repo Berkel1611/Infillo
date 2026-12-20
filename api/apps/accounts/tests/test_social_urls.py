@@ -97,6 +97,35 @@ def test_start_from_a_foreign_origin_is_refused() -> None:
     assert response.status_code == 403
 
 
+def stored_next(client: Client) -> list[str | None]:
+    """The `next` values that allauth keeps in the session for the started flow."""
+    states = client.session.get("socialaccount_states", {})
+    return [state[0].get("next") for state in states.values()]
+
+
+def start_with_next(next_value: str) -> Client:
+    client = Client(enforce_csrf_checks=True)
+    token = client.get("/auth/csrf").json()["csrfToken"]
+    client.post(
+        "/accounts/github/login/",
+        {"process": "login", "csrfmiddlewaretoken": token, "next": next_value},
+        HTTP_ORIGIN="http://localhost:3000",
+    )
+    return client
+
+
+def test_start_keeps_the_whole_next_address_with_its_query() -> None:
+    """The frontend sends /auth/social/complete?next=/cart; the query part carries the target."""
+    client = start_with_next("/auth/social/complete?next=/cart")
+
+    assert stored_next(client) == ["/auth/social/complete?next=/cart"]
+
+
+@pytest.mark.parametrize("foreign", ["https://evil.example/", "//evil.example/x"])
+def test_start_drops_a_next_that_points_to_another_site(foreign: str) -> None:
+    assert stored_next(start_with_next(foreign)) in ([None], [])
+
+
 def test_get_does_not_start_the_flow() -> None:
     """Starting the flow has side effects (state in the session, redirect to another site):
     a link or an <img> on a foreign page must not be able to trigger it."""
