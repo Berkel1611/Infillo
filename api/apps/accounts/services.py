@@ -7,6 +7,7 @@ from urllib.parse import unquote
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
+from rest_framework.exceptions import ErrorDetail, ValidationError
 
 from apps.accounts.models import (
     MODERATORS_GROUP,
@@ -30,10 +31,25 @@ def _ensure_not_taken(email: str, username: str) -> None:
         raise AppError("USERNAME_TAKEN", 409)
 
 
+def ensure_name_pair(first_name: str, last_name: str) -> None:
+    """Both names or none (400 with a field error on the missing one).
+    The database has the same rule as a CHECK constraint (ck_user_names_pair)."""
+    has_first, has_last = bool(first_name.strip()), bool(last_name.strip())
+    if has_first != has_last:
+        missing = "last_name" if has_first else "first_name"
+        raise ValidationError({missing: [ErrorDetail("This field is required.", code="required")]})
+
+
 def register_user(
-    *, email: str, username: str, password: str, first_name: str = "", last_name: str = ""
+    *, email: str, password: str, username: str = "", first_name: str = "", last_name: str = ""
 ):
-    """Creates a regular user (role "user": no group, not a superuser.)"""
+    """Creates a regular user (role "user": no group, not a superuser.)
+
+    The username is optional: an empty one means "give me a free one" (it can be changed in
+    the profile). A generated name could in theory be taken by a parallel registration between
+    the check and the INSERT; with a million names that is not worth a retry loop."""
+    ensure_name_pair(first_name, last_name)
+    username = username or generate_username()
     _ensure_not_taken(email, username)
     try:
         # atomic() = savepoint: a failed INSERT must not break outer transaction
@@ -115,6 +131,11 @@ def authenticate_user(*, login: str, password: str):
 
 def update_profile(user, **fields):
     """Changes username, first name and / or last name (PATCH: only the given fields)."""
+    if "first_name" in fields or "last_name" in fields:
+        # Judge the result: the name that was not sent keeps its current value
+        ensure_name_pair(
+            fields.get("first_name", user.first_name), fields.get("last_name", user.last_name)
+        )
     if "username" in fields:
         fields["username"] = User.normalize_username(fields["username"])  # as in create_user
         # Own account excluded: changing only the letter case of your own name is allowed

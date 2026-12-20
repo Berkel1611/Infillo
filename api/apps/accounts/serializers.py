@@ -49,6 +49,14 @@ class RegisterSerializer(ProfileFieldsSerializer):
     """Input only. A plain Serializer on purpose: uniqueness
     is checked in services.py (-> 409)."""
 
+    # Optional here (empty = a free name is generated); in the profile it stays required
+    username = serializers.CharField(
+        min_length=3,
+        max_length=30,
+        validators=[username_validator],
+        required=False,
+        allow_blank=True,
+    )
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(max_length=128, write_only=True, trim_whitespace=False)
 
@@ -58,7 +66,7 @@ class RegisterSerializer(ProfileFieldsSerializer):
     def validate(self, attrs):
         candidate = User(
             email=attrs["email"],
-            username=attrs["username"],
+            username=attrs.get("username", ""),
             first_name=attrs.get("first_name", ""),
             last_name=attrs.get("last_name", ""),
         )

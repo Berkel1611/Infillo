@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinLengthValidator, RegexValidator
 from django.db import models
+from django.db.models import Q
 from django.db.models.functions import Lower
 
 from apps.accounts.managers import UserManager
@@ -62,6 +63,12 @@ class User(AbstractUser):
         constraints = [
             # "Jan" and "jan" are the same username (login is case-insensitive)
             models.UniqueConstraint(Lower("username"), name="uq_user_username_lower"),
+            # Both names or none: a half-filled name cannot be printed as a recipient. The
+            # serializers refuse it with a field error first; this is the database's own guard
+            models.CheckConstraint(
+                condition=Q(first_name="", last_name="") | (~Q(first_name="") & ~Q(last_name="")),
+                name="ck_user_names_pair",
+            ),
         ]
 
     @property

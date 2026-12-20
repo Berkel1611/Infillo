@@ -2,7 +2,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 
 from apps.accounts.models import MODERATORS_GROUP, ROLE_ADMIN, ROLE_MODERATOR, ROLE_USER
 
@@ -23,6 +23,24 @@ def test_user_with_blank_names_passes_model_validation() -> None:
     user = User(email="a@test.pl", username="abc", first_name="", last_name="")
 
     user.full_clean(exclude=["password"])  # raises ValidationError if the names are required
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("first_name", "last_name"), [("Jan", ""), ("", "Kowalski")])
+def test_database_refuses_only_one_of_the_names(first_name: str, last_name: str) -> None:
+    """Both names or none: the CHECK constraint guards what the serializers already check."""
+    user = make_user()
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        User.objects.filter(pk=user.pk).update(first_name=first_name, last_name=last_name)
+
+
+@pytest.mark.django_db
+def test_model_validation_refuses_only_one_of_the_names() -> None:
+    user = User(email="a@test.pl", username="abc", first_name="Jan", last_name="")
+
+    with pytest.raises(ValidationError):
+        user.full_clean(exclude=["password"])
 
 
 @pytest.mark.django_db
