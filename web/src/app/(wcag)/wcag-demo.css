@@ -11,6 +11,84 @@
   box-shadow: none;
 }
 
+/*
+ * Exception to violation #1, only for the buttons (and one checkbox) whose focus order or
+ * trap is the point of a violation (features/contest/tab-order.ts, KeyboardTrapPanel): their
+ * focus is visible, otherwise those violations could not be seen. The text fields do not need
+ * it, the caret shows the focus. More specific than the rule above, so it wins.
+ */
+.wcag-demo .wcag-tab-demo:focus-visible {
+  outline: 3px solid #1a1a1a;
+  outline-offset: 2px;
+}
+
+/*
+ * Intentional WCAG violation (W-WCAG +0.5): an unpredictable menu (ContestMenu). It floats in
+ * the top right corner and jumps to the opposite (bottom left) corner on a narrow window.
+ */
+.wcag-demo .wcag-contest-menu {
+  position: fixed;
+  top: 96px;
+  right: 16px;
+  z-index: 20;
+}
+.wcag-demo .wcag-contest-menu-list {
+  background: #ffffff;
+  border-color: #eeeeee;
+}
+/* The item moves aside by a random amount under the pointer (--shift-x/--shift-y are set
+   by ContestMenu on every hover; its <li> stays put, so the pointer does not leave) */
+.wcag-demo .wcag-contest-menu-item[data-hovered="true"] {
+  transform: translate(var(--shift-x, 24px), var(--shift-y, 0));
+}
+@media (max-width: 899px) {
+  .wcag-demo .wcag-contest-menu {
+    top: auto;
+    right: auto;
+    bottom: 16px;
+    left: 16px;
+  }
+}
+
+/*
+ * Intentional WCAG violation (W-WCAG +0.5): persistent popups (ContestPopups). Small boxes in
+ * the bottom right corner, with no backdrop, so the rest of the page can still be used.
+ */
+.wcag-demo .wcag-popups {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+}
+.wcag-demo .wcag-popup {
+  position: relative;
+  min-height: 96px;
+  padding: 16px 48px 16px 16px;
+  background: #ffffff;
+  color: #1a1a1a;
+  border: 1px solid #dddddd;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+.wcag-demo .wcag-popup-close {
+  position: absolute;
+  top: 8px;
+  left: calc(100% - 40px);
+  width: 32px;
+  height: 32px;
+  line-height: 1;
+  /* Readable on purpose: white on red, about 5.6:1 (the popups break other rules, not contrast) */
+  background-color: #c62828;
+  color: #ffffff;
+  border: none;
+  font-weight: 600;
+}
+
 /* A plain white surface, so the contrast of the pale text below is known */
 .wcag-demo .wcag-surface {
   background: #ffffff;
