@@ -8,12 +8,14 @@ from apps.accounts.views import (
     MyAddressView,
     RegisterView,
     UserAdminViewSet,
+    csrf,
 )
 
 router = SimpleRouter(trailing_slash=False)
 router.register("users", UserAdminViewSet, basename="user")
 
 urlpatterns = [
+    path("auth/csrf", csrf),
     path("auth/register", RegisterView.as_view()),
     path("auth/login", LoginView.as_view()),
     path("auth/logout", LogoutView.as_view()),

@@ -115,6 +115,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # API paths have no trailing slash (/health, /auth/login) — same contract as before
 APPEND_SLASH = False
 
+# Where the Next.js app lives: the social login ends with a redirect here, and its forms POST to
+# this API from this origin (Django checks the Origin header of a POST, so it must be trusted)
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
+CSRF_TRUSTED_ORIGINS = [FRONTEND_URL]
+
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000"])
 CORS_ALLOW_CREDENTIALS = True
 # The image upload requires this header. A custom header forces a CORS preflight, so a page

@@ -56,6 +56,47 @@ def test_start_with_a_csrf_token_redirects_to_the_portal() -> None:
     assert "user:email" in query["scope"][0]
 
 
+# --- GET /auth/csrf and the origin check of the start of the flow ---
+
+
+def test_csrf_endpoint_returns_a_token_and_sets_the_cookie() -> None:
+    response = Client().get("/auth/csrf")
+
+    assert response.status_code == 200
+    token = response.json()["csrfToken"]
+    assert token
+    assert response.cookies["csrftoken"].value
+    assert response.cookies["csrftoken"]["samesite"] == "Lax"
+
+
+def test_csrf_token_from_the_endpoint_starts_the_flow(settings) -> None:
+    """The whole path the frontend takes: fetch a token, then POST the form with it."""
+    client = Client(enforce_csrf_checks=True)
+    token = client.get("/auth/csrf").json()["csrfToken"]
+
+    response = client.post(
+        "/accounts/github/login/",
+        {"process": "login", "csrfmiddlewaretoken": token},
+        HTTP_ORIGIN=settings.FRONTEND_URL,  # the form is on the frontend, the API is another origin
+    )
+
+    assert response.status_code == 302
+    assert urlparse(response.headers["Location"]).netloc == "github.com"
+
+
+def test_start_from_a_foreign_origin_is_refused() -> None:
+    client = Client(enforce_csrf_checks=True)
+    token = client.get("/auth/csrf").json()["csrfToken"]
+
+    response = client.post(
+        "/accounts/github/login/",
+        {"process": "login", "csrfmiddlewaretoken": token},
+        HTTP_ORIGIN="https://evil.example",
+    )
+
+    assert response.status_code == 403
+
+
 def test_get_does_not_start_the_flow() -> None:
     """Starting the flow has side effects (state in the session, redirect to another site):
     a link or an <img> on a foreign page must not be able to trigger it."""

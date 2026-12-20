@@ -1,5 +1,8 @@
 from django.contrib.auth import get_user_model
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpRequest, JsonResponse
+from django.middleware.csrf import get_token
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.views.decorators.http import require_GET
 from rest_framework import mixins, status, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -29,6 +32,16 @@ from apps.accounts.services import (
 from apps.core.exceptions import AppError
 
 User = get_user_model()
+
+
+@require_GET
+@ensure_csrf_cookie  # sets the csrftoken cookie on the response
+def csrf(request: HttpRequest) -> JsonResponse:
+    """A CSRF token for the "log in with ..." forms.
+
+    The forms POST straight to this API (the OAuth flow runs here), so the frontend needs a
+    token first. It is not a secret: it is only useful together with the cookie set here."""
+    return JsonResponse({"csrfToken": get_token(request)})
 
 
 class RegisterView(APIView):
