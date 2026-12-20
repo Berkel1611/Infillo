@@ -17,6 +17,14 @@ def make_user(email: str = "jan@test.pl", username: str = "jan", password: str |
     )
 
 
+@pytest.mark.django_db  # full_clean also checks uniqueness, which queries the database
+def test_user_with_blank_names_passes_model_validation() -> None:
+    """First and last name are optional (etap 12): blank is a model validation rule."""
+    user = User(email="a@test.pl", username="abc", first_name="", last_name="")
+
+    user.full_clean(exclude=["password"])  # raises ValidationError if the names are required
+
+
 @pytest.mark.django_db
 def test_create_user_normalizes_email_and_hashes_password() -> None:
     user = make_user(email="  Jan.Kowalski@Test.PL ")

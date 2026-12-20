@@ -40,8 +40,9 @@ class ProfileFieldsSerializer(serializers.Serializer):
     """Fields shared by registration and profile update (one set of rules for both)."""
 
     username = serializers.CharField(min_length=3, max_length=30, validators=[username_validator])
-    first_name = serializers.CharField(max_length=50)
-    last_name = serializers.CharField(max_length=80)
+    # Optional: an empty name is allowed (it is required only when placing an order)
+    first_name = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=80, required=False, allow_blank=True)
 
 
 class RegisterSerializer(ProfileFieldsSerializer):
@@ -58,8 +59,8 @@ class RegisterSerializer(ProfileFieldsSerializer):
         candidate = User(
             email=attrs["email"],
             username=attrs["username"],
-            first_name=attrs["first_name"],
-            last_name=attrs["last_name"],
+            first_name=attrs.get("first_name", ""),
+            last_name=attrs.get("last_name", ""),
         )
         try:
             validate_password(attrs["password"], candidate)

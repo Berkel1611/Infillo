@@ -41,9 +41,11 @@ class User(AbstractUser):
         error_messages={"unique": "A user with that username already exists."},
     )
     email = models.EmailField("email address", unique=True)
-    # Redefined to make them required (AbstractUser allows blank) and set our limits
-    first_name = models.CharField("first name", max_length=50)
-    last_name = models.CharField("last name", max_length=80)
+    # Redefined to set our limits. Optional (blank=True): an account made through a social portal
+    # may come without them; they are required only when placing an order (orders service).
+    # blank is validation only: the column stays NOT NULL and an empty name is stored as ""
+    first_name = models.CharField("first name", max_length=50, blank=True)
+    last_name = models.CharField("last name", max_length=80, blank=True)
     # The color theme chosen in the profile. NULL = follow the default theme; deleting a theme
     # sends its users back to the default instead of failing. related_name="+" because nobody
     # asks a theme for its users

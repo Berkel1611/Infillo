@@ -68,7 +68,7 @@ def test_patch_rejects_username_taken_by_someone_else(login, regular_user, moder
     [
         ({"username": "ab"}, "username", "min_length"),
         ({"username": "bad@name"}, "username", "invalid_username"),
-        ({"first_name": ""}, "first_name", "blank"),
+        ({"first_name": "x" * 51}, "first_name", "max_length"),
         ({"last_name": "x" * 81}, "last_name", "max_length"),
     ],
 )
@@ -77,6 +77,20 @@ def test_patch_validates_fields(login, regular_user, payload, field, error_type)
 
     assert response.status_code == 400
     assert {"field": field, "type": error_type} in response.json()["fields"]
+
+
+def test_patch_names_can_be_cleared(login, regular_user) -> None:
+    """First and last name are optional (etap 12): a blank value is saved, not refused."""
+    response = login(regular_user).patch(
+        "/auth/me", {"first_name": "", "last_name": ""}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["first_name"] == ""
+    assert response.json()["last_name"] == ""
+    regular_user.refresh_from_db()
+    assert regular_user.first_name == ""
+    assert regular_user.last_name == ""
 
 
 def test_patch_cannot_change_email_role_or_flags(login, regular_user) -> None:

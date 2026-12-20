@@ -26,7 +26,9 @@ def _ensure_not_taken(email: str, username: str) -> None:
         raise AppError("USERNAME_TAKEN", 409)
 
 
-def register_user(*, email: str, username: str, password: str, first_name: str, last_name: str):
+def register_user(
+    *, email: str, username: str, password: str, first_name: str = "", last_name: str = ""
+):
     """Creates a regular user (role "user": no group, not a superuser.)"""
     _ensure_not_taken(email, username)
     try:
