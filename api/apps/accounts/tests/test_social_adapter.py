@@ -1,0 +1,343 @@
+"""The social login adapter: what an account looks like after a portal login, and every refusal.
+
+The tests go through allauth's real `complete_social_login` (only the profile that a portal would
+return is made up), so they also check how our adapter behaves inside allauth's own flow."""
+
+import re
+
+import pytest
+from allauth.core import context
+from allauth.socialaccount.adapter import get_adapter
+from allauth.socialaccount.helpers import complete_social_login, render_authentication_error
+from allauth.socialaccount.models import SocialAccount
+from allauth.socialaccount.providers.base.constants import AuthError
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.messages.middleware import MessageMiddleware
+from django.contrib.sessions.middleware import SessionMiddleware
+from django.core import mail
+from django.http import HttpResponse
+from django.test import RequestFactory
+
+from apps.accounts.social import CONNECT_SESSION_FLAG
+
+pytestmark = pytest.mark.django_db
+
+User = get_user_model()
+
+PORTALS = ("google", "facebook", "github", "microsoft")
+
+
+@pytest.fixture(autouse=True)
+def provider_keys(settings):
+    """Fake keys on top of the real provider settings; no portal is ever contacted."""
+    providers = {
+        name: {
+            **settings.SOCIALACCOUNT_PROVIDERS[name],
+            "APPS": [{"client_id": "i", "secret": "s"}],
+        }
+        for name in PORTALS
+    }
+    settings.SOCIALACCOUNT_PROVIDERS = providers
+
+
+def profile(portal: str, uid: str = "1", **given) -> dict:
+    """What each portal returns about a user (in that portal's own field names)."""
+    email = given.pop("email", "jan@test.pl")
+    verified = given.pop("verified", True)
+    first, last = given.pop("first", "Jan"), given.pop("last", "Kowalski")
+    handle = given.pop("handle", "jan-k")
+    if portal == "github":
+        emails = [{"email": email, "primary": True, "verified": verified}] if email else []
+        return {"id": uid, "login": handle, "name": given.get("name", f"{first} {last}"),
+                "email": email, "emails": emails}  # fmt: skip
+    if portal == "google":
+        data = {"sub": uid, "given_name": first, "family_name": last, "email_verified": verified}
+        return {**data, "email": email} if email else data
+    if portal == "facebook":
+        data = {"id": uid, "first_name": first, "last_name": last, "name": f"{first} {last}"}
+        return {**data, "email": email} if email else data
+    data = {"id": uid, "givenName": first, "surname": last, "mailNickname": "jan.kowalski"}
+    return {**data, "mail": email} if email else data  # microsoft
+
+
+def make_request(user=None):
+    request = RequestFactory().get("/accounts/x/login/callback/")
+    SessionMiddleware(lambda r: HttpResponse()).process_request(request)
+    MessageMiddleware(lambda r: HttpResponse()).process_request(request)
+    request.user = user or AnonymousUser()
+    return request
+
+
+def portal_login(portal, data, user=None, process="login"):
+    """Runs allauth's callback ending for a made-up portal profile. Returns (response, request)."""
+    request = make_request(user)
+    if process == "connect":
+        request.session[CONNECT_SESSION_FLAG] = True  # what the connect view does (task 7b)
+    with context.request_context(request):
+        provider = get_adapter().get_provider(request, portal)
+        sociallogin = provider.sociallogin_from_response(request, data)
+        sociallogin.state = {"process": process}
+        response = complete_social_login(request, sociallogin)
+    return response, request
+
+
+def refused_with(response, code, path="/login", frontend="http://localhost:3000") -> bool:
+    return response.status_code == 302 and response.headers["Location"] == (
+        f"{frontend}{path}?error={code}"
+    )
+
+
+def make_user(email="jan@test.pl", username="jan", password="BardzoTajne1", **extra):
+    return User.objects.create_user(email=email, username=username, password=password, **extra)
+
+
+# --- a new account from a portal ---
+
+
+def test_new_account_is_created_from_the_profile(settings) -> None:
+    response, request = portal_login("github", profile("github", email="Jan@Test.pl"))
+
+    user = User.objects.get()
+    assert response.status_code == 302
+    assert request.user == user
+    assert (user.email, user.first_name, user.last_name) == ("jan@test.pl", "Jan", "Kowalski")
+    assert user.username == "jan-k"  # a public handle of the portal
+    assert not user.has_usable_password()
+    assert SocialAccount.objects.filter(user=user, provider="github", uid="1").exists()
+    assert mail.outbox == []  # no verification mail: the project does not verify e-mails
+
+
+@pytest.mark.parametrize("portal", ["google", "facebook", "microsoft"])
+def test_username_is_generated_when_the_portal_has_no_public_handle(portal: str) -> None:
+    """Never from the e-mail, the real name or Microsoft's mailNickname: a username is public."""
+    portal_login(portal, profile(portal, email="jan.kowalski@test.pl"))
+
+    assert re.fullmatch(r"user\d{5,6}", User.objects.get().username)
+
+
+@pytest.mark.parametrize("portal", ["facebook", "microsoft"])
+def test_new_account_is_created_although_the_portal_does_not_verify_the_email(portal: str) -> None:
+    """Facebook never marks an e-mail as verified and Microsoft sends no flag at all; the two are
+    still our required extra portals, so a NEW account must not depend on that flag."""
+    response, request = portal_login(portal, profile(portal, verified=False))
+
+    assert User.objects.count() == 1
+    assert request.user.is_authenticated
+    assert response.status_code == 302
+
+
+@pytest.mark.parametrize(
+    ("portal", "extra", "expected"),
+    [
+        ("github", {"name": "Anna Maria Nowak"}, ("Anna", "Maria Nowak")),
+        ("github", {"name": "janek3d"}, ("", "")),
+        ("google", {"first": "Anna", "last": "Nowak"}, ("Anna", "Nowak")),
+        ("facebook", {"first": "Anna", "last": "Nowak"}, ("Anna", "Nowak")),
+        ("microsoft", {"first": "Anna", "last": "Nowak"}, ("Anna", "Nowak")),
+        ("google", {"first": "Anna", "last": ""}, ("", "")),  # both or none
+    ],
+)
+def test_names_come_from_the_portal_both_or_none(portal, extra, expected) -> None:
+    portal_login(portal, profile(portal, **extra))
+
+    user = User.objects.get()
+    assert (user.first_name, user.last_name) == expected
+
+
+# --- refusals ---
+
+
+@pytest.mark.parametrize("portal", PORTALS)
+def test_no_email_is_refused(portal: str) -> None:
+    response, request = portal_login(portal, profile(portal, email=None))
+
+    assert refused_with(response, "SOCIAL_NO_EMAIL")
+    assert not User.objects.exists()
+    assert not SocialAccount.objects.exists()
+    assert not request.user.is_authenticated
+
+
+@pytest.mark.parametrize("portal", ["facebook", "microsoft"])
+def test_untrusted_portal_never_links_to_an_existing_account(portal: str) -> None:
+    make_user(password=None)  # even an account without a password
+
+    response, request = portal_login(portal, profile(portal, email="JAN@test.pl"))
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+    assert not SocialAccount.objects.exists()
+    assert not request.user.is_authenticated
+
+
+@pytest.mark.parametrize("portal", ["google", "github"])
+def test_trusted_portal_links_to_an_account_without_a_password(portal: str) -> None:
+    existing = make_user(password=None)
+
+    response, request = portal_login(portal, profile(portal, email="JAN@test.pl"))
+
+    assert response.status_code == 302
+    assert request.user == existing
+    assert User.objects.count() == 1
+    assert SocialAccount.objects.filter(user=existing, provider=portal).exists()
+
+
+@pytest.mark.parametrize("portal", ["google", "github"])
+def test_trusted_portal_does_not_link_to_an_account_with_a_password(portal: str) -> None:
+    """Pre-account takeover: whoever registered with the victim's address knows that password."""
+    make_user()
+
+    response, request = portal_login(portal, profile(portal))
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+    assert not SocialAccount.objects.exists()
+    assert not request.user.is_authenticated
+
+
+def test_trusted_portal_does_not_link_to_an_account_that_has_an_untrusted_portal() -> None:
+    """The same attack made through Facebook: its owner could still sign in there."""
+    existing = make_user(password=None)
+    SocialAccount.objects.create(user=existing, provider="facebook", uid="777")
+
+    response, _ = portal_login("google", profile("google"))
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+    assert SocialAccount.objects.filter(user=existing).count() == 1
+
+
+@pytest.mark.parametrize("portal", ["google", "github"])
+def test_trusted_portal_with_an_unverified_email_does_not_link(portal: str) -> None:
+    make_user(password=None)
+
+    response, _ = portal_login(portal, profile(portal, verified=False))
+
+    assert refused_with(response, "SOCIAL_EMAIL_TAKEN")
+    assert not SocialAccount.objects.exists()
+
+
+def test_blocked_account_is_refused_also_when_already_linked() -> None:
+    blocked = make_user(password=None)
+    SocialAccount.objects.create(user=blocked, provider="github", uid="1")
+    User.objects.filter(pk=blocked.pk).update(is_active=False)
+
+    response, request = portal_login("github", profile("github", uid="1"))
+
+    assert refused_with(response, "SOCIAL_ACCOUNT_BLOCKED")
+    assert not request.user.is_authenticated
+
+
+@pytest.mark.parametrize("portal", ["google", "facebook"])
+def test_blocked_account_is_refused_when_found_by_email(portal: str) -> None:
+    blocked = make_user(password=None)
+    User.objects.filter(pk=blocked.pk).update(is_active=False)
+
+    response, _ = portal_login(portal, profile(portal))
+
+    assert refused_with(response, "SOCIAL_ACCOUNT_BLOCKED")
+    assert not SocialAccount.objects.exists()
+
+
+def test_second_login_with_the_same_portal_account_uses_the_same_user() -> None:
+    portal_login("facebook", profile("facebook", uid="9"))
+    first = User.objects.get()
+
+    response, request = portal_login("facebook", profile("facebook", uid="9", first="Inne"))
+
+    assert response.status_code == 302
+    assert request.user == first
+    assert User.objects.count() == 1
+    assert SocialAccount.objects.count() == 1
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [(AuthError.CANCELLED, "SOCIAL_CANCELLED"), (AuthError.DENIED, "SOCIAL_CANCELLED"),
+     (AuthError.UNKNOWN, "SOCIAL_FAILED")],
+)  # fmt: skip
+def test_authentication_errors_redirect_to_the_frontend(error, code) -> None:
+    request = make_request()
+    with context.request_context(request):
+        provider = get_adapter().get_provider(request, "github")
+        response = render_authentication_error(request, provider, error=error)
+
+    assert refused_with(response, code)
+
+
+def test_exception_during_authentication_redirects_instead_of_a_500() -> None:
+    request = make_request()
+    with context.request_context(request):
+        provider = get_adapter().get_provider(request, "github")
+        response = render_authentication_error(
+            request, provider, error=AuthError.UNKNOWN, exception=RuntimeError("boom")
+        )
+
+    assert refused_with(response, "SOCIAL_FAILED")
+
+
+# --- connecting from the profile (process=connect) ---
+
+
+def test_connect_adds_the_portal_account_to_the_logged_in_user() -> None:
+    me = make_user()
+
+    # A different e-mail than the account's: the logged-in session is the proof of identity
+    response, _ = portal_login(
+        "facebook", profile("facebook", email="other@test.pl"), user=me, process="connect"
+    )
+
+    assert response.status_code == 302
+    assert SocialAccount.objects.filter(user=me, provider="facebook").exists()
+    assert User.objects.count() == 1
+
+
+def test_connect_skips_the_email_rules() -> None:
+    me = make_user()
+    make_user(email="other@test.pl", username="other")  # the portal's address belongs to another
+
+    response, _ = portal_login(
+        "facebook", profile("facebook", email="other@test.pl"), user=me, process="connect"
+    )
+
+    assert SocialAccount.objects.filter(user=me).exists()
+    assert not refused_with(response, "SOCIAL_EMAIL_TAKEN", path="/account")
+
+
+def test_connect_refuses_a_portal_account_that_belongs_to_someone_else() -> None:
+    me, other = make_user(), make_user(email="b@test.pl", username="other", password=None)
+    SocialAccount.objects.create(user=other, provider="github", uid="1")
+
+    response, _ = portal_login("github", profile("github", uid="1"), user=me, process="connect")
+
+    assert refused_with(response, "SOCIAL_ALREADY_LINKED", path="/account")
+    assert list(SocialAccount.objects.values_list("user", flat=True)) == [other.pk]
+
+
+def test_failed_connection_ends_the_temporary_session() -> None:
+    """The session was opened only for the connection; it must not outlive a failure."""
+    me, other = make_user(), make_user(email="b@test.pl", username="other", password=None)
+    SocialAccount.objects.create(user=other, provider="github", uid="1")
+
+    _, request = portal_login("github", profile("github", uid="1"), user=me, process="connect")
+
+    assert not request.user.is_authenticated
+    assert CONNECT_SESSION_FLAG not in request.session
+
+
+def test_connect_redirects_through_the_social_complete_view_by_default() -> None:
+    me = make_user()
+
+    response, _ = portal_login("github", profile("github"), user=me, process="connect")
+
+    assert response.headers["Location"] == "/auth/social/complete?next=/account"
+
+
+# --- settings that the policy depends on ---
+
+
+def test_microsoft_accepts_personal_accounts_only(settings) -> None:
+    """The address of a work or school account is set by the organisation's administrator."""
+    assert settings.SOCIALACCOUNT_PROVIDERS["microsoft"]["TENANT"] == "consumers"
+
+
+def test_allauth_does_not_send_verification_mail(settings) -> None:
+    assert settings.ACCOUNT_EMAIL_VERIFICATION == "none"
+    assert settings.SOCIALACCOUNT_EMAIL_VERIFICATION == "none"

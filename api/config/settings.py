@@ -151,9 +151,18 @@ SOCIALACCOUNT_PROVIDERS = {
     "google": {"APPS": _portal_app("GOOGLE"), "SCOPE": ["profile", "email"]},
     "facebook": {"APPS": _portal_app("FACEBOOK"), "SCOPE": ["email", "public_profile"]},
     "github": {"APPS": _portal_app("GITHUB"), "SCOPE": ["read:user", "user:email"]},
-    # "common" accepts work, school and personal Microsoft accounts
-    "microsoft": {"APPS": _portal_app("MICROSOFT"), "TENANT": "common"},
+    # "consumers" = personal accounts only: the address of a work or school account is set by
+    # the organisation's administrator, so it proves nothing about its owner
+    "microsoft": {"APPS": _portal_app("MICROSOFT"), "TENANT": "consumers"},
 }
+SOCIALACCOUNT_ADAPTER = "apps.accounts.social.InfilloSocialAccountAdapter"
+# Matching an existing account by e-mail is done by our adapter (stricter than allauth's)
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+SOCIALACCOUNT_STORE_TOKENS = False  # we never call the portal again, so its tokens are not kept
+# The project does not verify e-mails. With allauth's default ("optional") a verification mail
+# would be sent after every portal sign-up, and the project has no mail server configured.
+ACCOUNT_EMAIL_VERIFICATION = "none"
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
 # A new account is created straight from what the portal returned (no extra signup form)
 SOCIALACCOUNT_AUTO_SIGNUP = True
 # Starting the flow with a GET is refused (it needs a POST with a CSRF token): this is the default

@@ -1,0 +1,124 @@
+"""Social login: the rules that decide who may sign in through a portal.
+
+allauth runs the OAuth flow; this adapter is where we intervene. Every refusal is a redirect to the
+frontend with an error code (`?error=SOCIAL_...`) instead of one of allauth's HTML pages."""
+
+from allauth.account.internal.emailkit import valid_email_or_none
+from allauth.core.exceptions import ImmediateHttpResponse
+from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from allauth.socialaccount.models import SocialAccount
+from allauth.socialaccount.providers.base import AuthProcess
+from allauth.socialaccount.providers.base.constants import AuthError
+from django.conf import settings
+from django.contrib.auth import get_user_model, logout
+from django.http import HttpResponseRedirect
+
+from apps.accounts.services import generate_username, split_provider_name
+
+User = get_user_model()
+
+# Portals whose "this e-mail is verified" flag we believe. Facebook never sets it and Microsoft
+# sends none, so they can create accounts but never be matched to an existing one by e-mail.
+TRUSTED_EMAIL_PROVIDERS = frozenset({"google", "github"})
+# Portals whose username is a public handle. Not Microsoft's mailNickname: it is often the
+# local part of the e-mail address, and a username is shown to everybody.
+PUBLIC_HANDLE_PROVIDERS = frozenset({"github"})
+# Set on the short session that the "connect" view opens for a logged-in user (JWT), so that a
+# failed connection can end that session instead of leaving a logged-in session behind.
+CONNECT_SESSION_FLAG = "infillo_social_connect"
+# Where a finished connection goes: the view that turns the session back into the JWT cookie
+CONNECT_REDIRECT = "/auth/social/complete?next=/account"
+
+
+def frontend_error_response(code: str, path: str = "/login") -> HttpResponseRedirect:
+    return HttpResponseRedirect(f"{settings.FRONTEND_URL}{path}?error={code}")
+
+
+def _refuse(request, code: str) -> None:
+    """Stops the flow with an error for the frontend. Raises, never returns."""
+    connecting = bool(request.session.get(CONNECT_SESSION_FLAG))
+    if connecting:
+        logout(request)  # the session was opened only for this connection
+    path = "/account" if connecting else "/login"
+    raise ImmediateHttpResponse(frontend_error_response(code, path))
+
+
+class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
+    def populate_user(self, request, sociallogin, data):
+        """Fills the NEW user from the portal's profile. Not saved yet."""
+        user = sociallogin.user
+        email = valid_email_or_none(data.get("email"))
+        user.email = User.objects.normalize_email(email) if email else ""
+        user.first_name, user.last_name = split_provider_name(
+            data.get("first_name"), data.get("last_name"), data.get("name")
+        )
+        # Only a public handle is a candidate; save_user turns it into a free username
+        public = sociallogin.account.provider in PUBLIC_HANDLE_PROVIDERS
+        user.username = (data.get("username") or "") if public else ""
+        return user
+
+    def save_user(self, request, sociallogin, form=None):
+        """allauth would fill an empty username from the first name and the e-mail: that would
+        publish private data. We always choose it ourselves, just before the INSERT."""
+        sociallogin.user.username = generate_username(sociallogin.user.username)
+        return super().save_user(request, sociallogin, form)
+
+    def pre_social_login(self, request, sociallogin):
+        if sociallogin.state.get("process") == AuthProcess.CONNECT:
+            self._check_connect(request, sociallogin)
+            return
+        user = sociallogin.user
+        if sociallogin.is_existing:
+            # Already linked to this portal account: only a blocked user is turned away
+            if not user.is_active:
+                _refuse(request, "SOCIAL_ACCOUNT_BLOCKED")
+            return
+        if not user.email:
+            _refuse(request, "SOCIAL_NO_EMAIL")  # the e-mail is the account's identifier
+        existing = User.objects.filter(email__iexact=user.email).first()
+        if existing is None:
+            return  # a new account
+        if not existing.is_active:
+            _refuse(request, "SOCIAL_ACCOUNT_BLOCKED")
+        if not self._may_link_by_email(sociallogin, existing):
+            _refuse(request, "SOCIAL_EMAIL_TAKEN")
+        sociallogin.connect(request, existing)
+
+    @staticmethod
+    def _may_link_by_email(sociallogin, existing) -> bool:
+        """Linking to an account that already exists, on the strength of the e-mail alone.
+
+        All four must hold. A trusted, verified e-mail proves the person owns the address; the
+        other two stop "pre-account takeover": someone who registered with the victim's address
+        (with a password, or through Facebook) can still sign in, so the victim must not be
+        merged into that account."""
+        email = sociallogin.user.email.lower()
+        verified = any(
+            address.verified and address.email.lower() == email
+            for address in sociallogin.email_addresses
+        )
+        return (
+            sociallogin.account.provider in TRUSTED_EMAIL_PROVIDERS
+            and verified
+            and not existing.has_usable_password()
+            and not SocialAccount.objects.filter(user=existing)
+            .exclude(provider__in=TRUSTED_EMAIL_PROVIDERS)
+            .exists()
+        )
+
+    @staticmethod
+    def _check_connect(request, sociallogin) -> None:
+        """Connecting from the profile: the logged-in session proves who the user is, so the
+        e-mail rules do not apply. Only a portal account of someone else is refused."""
+        if sociallogin.is_existing and sociallogin.user.pk != request.user.pk:
+            _refuse(request, "SOCIAL_ALREADY_LINKED")
+
+    def on_authentication_error(
+        self, request, provider, error=None, exception=None, extra_context=None
+    ):
+        cancelled = error in (AuthError.CANCELLED, AuthError.DENIED)
+        _refuse(request, "SOCIAL_CANCELLED" if cancelled else "SOCIAL_FAILED")
+
+    def get_connect_redirect_url(self, request, socialaccount) -> str:
+        # allauth's default is its "connections" page, which we do not expose
+        return CONNECT_REDIRECT
