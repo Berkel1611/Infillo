@@ -321,6 +321,39 @@ def test_unverified_addresses_of_a_trusted_portal_are_not_stored() -> None:
     assert [(a.email, a.verified) for a in stored] == [("private@test.pl", True)]
 
 
+def test_account_email_is_a_verified_address_when_the_profile_one_is_not() -> None:
+    """The profile address is not among the verified ones (it was never confirmed). The account
+    must get a verified address, and the unverified one must not be stored or become the
+    account's identifier (the checks for a taken or blocked address run on that identifier)."""
+    data = github_with_private_email(
+        ("profile@test.pl", True, False), ("confirmed@test.pl", False, True)
+    )
+    data["email"] = "profile@test.pl"
+
+    portal_login("github", data)
+
+    user = User.objects.get()
+    stored = [(a.email, a.verified) for a in EmailAddress.objects.filter(user=user)]
+    assert user.email == "confirmed@test.pl"
+    assert stored == [("confirmed@test.pl", True)]
+
+
+def test_unverified_profile_address_cannot_claim_somebody_elses_account() -> None:
+    """The check for an existing account uses the address the new account would get."""
+    make_user(email="profile@test.pl", username="victim")
+    data = github_with_private_email(
+        ("profile@test.pl", True, False), ("confirmed@test.pl", False, True)
+    )
+    data["email"] = "profile@test.pl"
+
+    response, _ = portal_login("github", data)
+
+    # The new account gets the verified address, so it does not touch the existing user
+    assert response.status_code == 302
+    assert User.objects.get(socialaccount__uid="1").email == "confirmed@test.pl"
+    assert User.objects.count() == 2
+
+
 def test_blocked_account_is_refused_also_when_already_linked() -> None:
     blocked = make_user(password=None)
     SocialAccount.objects.create(user=blocked, provider="github", uid="1")

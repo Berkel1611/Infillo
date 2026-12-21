@@ -53,7 +53,7 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         user = sociallogin.user
         email = valid_email_or_none(data.get("email"))
         user.email = User.objects.normalize_email(email) if email else ""
-        self._keep_only_verified_addresses(sociallogin)
+        self._use_verified_addresses(sociallogin)
         user.first_name, user.last_name = split_provider_name(
             data.get("first_name"), data.get("last_name"), data.get("name")
         )
@@ -63,17 +63,25 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         return user
 
     @staticmethod
-    def _keep_only_verified_addresses(sociallogin) -> None:
-        """A trusted portal vouches for its flags, so what it did not confirm is not stored.
+    def _use_verified_addresses(sociallogin) -> None:
+        """A trusted portal vouches for its flags, so only what it confirmed is used.
 
         GitHub lists every address the user added, confirmed or not. When at least one is
-        verified, only those become the account's e-mail records; an unconfirmed address must
-        not sit among them (it could later be mistaken for the user's own)."""
+        verified, only those become the account's e-mail records, and the account's own address
+        is one of them (the primary first). The checks for a taken or blocked address run on
+        that address, so an unconfirmed one must never be the account's identifier."""
         if sociallogin.account.provider not in TRUSTED_EMAIL_PROVIDERS:
             return
-        verified = [address for address in sociallogin.email_addresses if address.verified]
-        if verified:
-            sociallogin.email_addresses = verified
+        verified = sorted(
+            (address for address in sociallogin.email_addresses if address.verified),
+            key=lambda address: not address.primary,
+        )
+        if not verified:
+            return
+        sociallogin.email_addresses = verified
+        user = sociallogin.user
+        if user.email.lower() not in {address.email.lower() for address in verified}:
+            user.email = User.objects.normalize_email(verified[0].email)
 
     def save_user(self, request, sociallogin, form=None):
         """allauth would fill an empty username from the first name and the e-mail: that would
