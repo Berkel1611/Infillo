@@ -158,6 +158,10 @@ SOCIALACCOUNT_PROVIDERS = {
 SOCIALACCOUNT_ADAPTER = "apps.accounts.social.InfilloSocialAccountAdapter"
 # Matching an existing account by e-mail is done by our adapter (stricter than allauth's)
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False
+# GitHub gives the verified flag and private addresses only in /user/emails. allauth asks for it
+# only when this is on (its default follows the sign-up form fields, which we do not use), and
+# without it the login gets just the public profile address: often none, and never verified
+SOCIALACCOUNT_QUERY_EMAIL = True
 SOCIALACCOUNT_STORE_TOKENS = False  # we never call the portal again, so its tokens are not kept
 # The project does not verify e-mails. With allauth's default ("optional") a verification mail
 # would be sent after every portal sign-up, and the project has no mail server configured.

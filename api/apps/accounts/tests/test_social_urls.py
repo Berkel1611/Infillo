@@ -1,9 +1,13 @@
 """Which allauth routes the API exposes: only the social login ones, started with a POST."""
 
+from types import SimpleNamespace
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from django.test import Client
+from allauth.socialaccount.models import SocialApp
+from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
+from django.test import Client, RequestFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -133,3 +137,41 @@ def test_get_does_not_start_the_flow() -> None:
 
     assert response.status_code == 200  # allauth's "continue?" page, not a redirect
     assert "Location" not in response.headers
+
+
+def test_github_login_reads_the_email_list_with_its_verified_flags() -> None:
+    """GitHub puts the verified flag and private addresses only in /user/emails. allauth asks
+    for that list only when SOCIALACCOUNT_QUERY_EMAIL is on; without it the login gets just the
+    public profile address (often none, and never verified), which breaks both sign-up (no
+    e-mail) and our linking policy (it relies on the flag)."""
+    asked = []
+
+    class FakeSession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def get(self, url, headers=None):
+            asked.append(url)
+            body = {"id": 1, "login": "jan", "email": None}
+            if url.endswith("/user/emails"):
+                body = [{"email": "jan@test.pl", "primary": True, "verified": True}]
+            return SimpleNamespace(
+                status_code=200, json=lambda: body, raise_for_status=lambda: None
+            )
+
+    fake_adapter = SimpleNamespace(get_requests_session=FakeSession)
+    request = RequestFactory().get("/")
+    app = SocialApp(provider="github", client_id="id", secret="x")
+    token = SimpleNamespace(token="t")
+
+    with mock.patch(
+        "allauth.socialaccount.providers.github.views.get_adapter",
+        return_value=fake_adapter,
+    ):
+        login = GitHubOAuth2Adapter(request).complete_login(request, app, token)
+
+    assert any(url.endswith("/user/emails") for url in asked)
+    assert [(a.email, a.verified) for a in login.email_addresses] == [("jan@test.pl", True)]
