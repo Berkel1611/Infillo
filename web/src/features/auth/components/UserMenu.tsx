@@ -53,7 +53,10 @@ export function UserMenu() {
     );
   }
 
-  const initials = `${user.first_name[0] ?? ""}${user.last_name[0] ?? ""}`;
+  // The name is optional: without it the first two letters of the username stand in
+  const initials =
+    `${user.first_name[0] ?? ""}${user.last_name[0] ?? ""}` ||
+    user.username.slice(0, 2);
 
   return (
     <DropdownMenu>

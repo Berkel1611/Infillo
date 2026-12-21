@@ -32,7 +32,7 @@ import {
   firstNameRules,
   lastNameRules,
   newPasswordRules,
-  usernameRules,
+  optionalUsernameRules,
 } from "../validation";
 
 const FIELDS: readonly Path<RegisterInput>[] = [
@@ -106,19 +106,24 @@ export function RegisterForm() {
               )}
             </FormField>
             <FormField
-              label="Nazwa użytkownika"
+              label="Nazwa użytkownika (opcjonalnie)"
+              description="Zostaw puste, a nadamy nazwę, którą zmienisz w profilu."
               error={errors.username?.message}
             >
               {(control) => (
                 <Input
                   {...control}
                   autoComplete="username"
-                  {...register("username", usernameRules)}
+                  {...register("username", optionalUsernameRules)}
                 />
               )}
             </FormField>
             <div className="grid gap-7 sm:grid-cols-2 sm:gap-4">
-              <FormField label="Imię" error={errors.first_name?.message}>
+              <FormField
+                label="Imię (opcjonalnie)"
+                description="Podaj imię i nazwisko albo żadne z nich."
+                error={errors.first_name?.message}
+              >
                 {(control) => (
                   <Input
                     {...control}
@@ -127,7 +132,10 @@ export function RegisterForm() {
                   />
                 )}
               </FormField>
-              <FormField label="Nazwisko" error={errors.last_name?.message}>
+              <FormField
+                label="Nazwisko (opcjonalnie)"
+                error={errors.last_name?.message}
+              >
                 {(control) => (
                   <Input
                     {...control}

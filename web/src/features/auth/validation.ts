@@ -22,8 +22,7 @@ export const emailRules = {
   maxLength: { value: 254, message: "Adres e-mail jest za długi." },
 };
 
-export const usernameRules = {
-  required: "Podaj nazwę użytkownika.",
+const usernameFormat = {
   minLength: {
     value: 3,
     message: "Nazwa użytkownika musi mieć co najmniej 3 znaki.",
@@ -39,15 +38,37 @@ export const usernameRules = {
   },
 };
 
+// In the profile the name is required; the server will not accept it empty there
+export const usernameRules = {
+  required: "Podaj nazwę użytkownika.",
+  ...usernameFormat,
+};
+
+// At registration it is optional: empty means "give me a free one" (the format is checked
+// only when something is typed: react-hook-form skips minLength and pattern for empty values)
+export const optionalUsernameRules = usernameFormat;
+
+// First and last name are optional but come together: both filled or both empty (the server
+// enforces the same). Each field validates against the other one, and `deps` re-checks the
+// other field when this one changes, so the message disappears as soon as the pair is complete.
+type NamePair = { first_name: string; last_name: string };
+
 export const firstNameRules = {
-  validate: (value: string) => value.trim().length > 0 || "Podaj swoje imię.",
+  validate: (value: string, form: NamePair) =>
+    value.trim().length > 0 ||
+    form.last_name.trim().length === 0 ||
+    "Podaj także imię.",
   maxLength: { value: 50, message: "Imię może mieć najwyżej 50 znaków." },
+  deps: ["last_name" as const],
 };
 
 export const lastNameRules = {
-  validate: (value: string) =>
-    value.trim().length > 0 || "Podaj swoje nazwisko.",
+  validate: (value: string, form: NamePair) =>
+    value.trim().length > 0 ||
+    form.first_name.trim().length === 0 ||
+    "Podaj także nazwisko.",
   maxLength: { value: 80, message: "Nazwisko może mieć najwyżej 80 znaków." },
+  deps: ["first_name" as const],
 };
 
 export const newPasswordRules = {

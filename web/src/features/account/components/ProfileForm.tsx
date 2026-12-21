@@ -101,7 +101,11 @@ export function ProfileForm({ user }: { user: User }) {
               )}
             </FormField>
             <div className="grid gap-7 sm:grid-cols-2 sm:gap-4">
-              <FormField label="Imię" error={errors.first_name?.message}>
+              <FormField
+                label="Imię (opcjonalnie)"
+                description="Podaj imię i nazwisko albo żadne z nich. Są potrzebne do złożenia zamówienia."
+                error={errors.first_name?.message}
+              >
                 {(control) => (
                   <Input
                     {...control}
@@ -110,7 +114,10 @@ export function ProfileForm({ user }: { user: User }) {
                   />
                 )}
               </FormField>
-              <FormField label="Nazwisko" error={errors.last_name?.message}>
+              <FormField
+                label="Nazwisko (opcjonalnie)"
+                error={errors.last_name?.message}
+              >
                 {(control) => (
                   <Input
                     {...control}

@@ -53,6 +53,8 @@ const messages: Record<string, string> = {
   CART_ITEM_NOT_FOUND: "Nie znaleziono tej pozycji w koszyku. Odśwież stronę.",
   CART_EMPTY: "Twój koszyk jest pusty.",
   ADDRESS_REQUIRED: "Podaj adres wysyłki.",
+  RECIPIENT_NAME_REQUIRED:
+    "Podaj imię i nazwisko odbiorcy w profilu, aby złożyć zamówienie.",
   CART_ITEM_UNAVAILABLE:
     "Któryś produkt z koszyka nie jest już dostępny. Usuń go, aby złożyć zamówienie.",
   CART_TOTAL_CHANGED:
