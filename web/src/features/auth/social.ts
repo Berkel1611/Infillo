@@ -1,3 +1,10 @@
+import {
+  Facebook01Icon,
+  Github01Icon,
+  GoogleIcon,
+  MicrosoftIcon,
+} from "@hugeicons/core-free-icons";
+
 import { API_URL, ApiError, api } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 
@@ -14,9 +21,23 @@ export const SOCIAL_PROVIDERS: readonly {
   { id: "microsoft", label: "Microsoft" },
 ];
 
+// Hugeicons are monochrome: they follow the text color (tokens, dark theme) and are decorative,
+// because the button text already names the portal
+export const SOCIAL_ICONS: Record<SocialProviderId, typeof GoogleIcon> = {
+  google: GoogleIcon,
+  facebook: Facebook01Icon,
+  github: Github01Icon,
+  microsoft: MicrosoftIcon,
+};
+
 /** Where the form posts to start logging in through a portal (the API, not Next). */
 export function socialStartUrl(provider: string): string {
   return `${API_URL}/accounts/${provider}/login/`;
+}
+
+/** Where the profile form posts to connect a portal to the logged-in account. */
+export function socialConnectUrl(provider: string): string {
+  return `${API_URL}/auth/social/${provider}/connect`;
 }
 
 /**

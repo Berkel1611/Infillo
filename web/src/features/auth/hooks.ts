@@ -4,6 +4,7 @@ import { ApiError } from "@/shared/api/client";
 import { refreshThemeStylesheet } from "@/shared/theme/refresh-stylesheet";
 
 import { authApi } from "./api";
+import { fetchCsrfToken } from "./social";
 import type { User } from "./types";
 
 export const currentUserKey = ["auth", "me"] as const;
@@ -22,6 +23,22 @@ async function fetchCurrentUser(): Promise<User | null> {
 
 export function useCurrentUser() {
   return useQuery({ queryKey: currentUserKey, queryFn: fetchCurrentUser });
+}
+
+/** The token a plain HTML form must send to the API (portal login and connect forms). */
+export function useCsrfToken() {
+  return useQuery({
+    queryKey: ["auth", "csrf"],
+    queryFn: fetchCsrfToken,
+    // A token is cheap and the cookie behind it may have changed: never reuse an old one
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    // A 4xx will not fix itself; a network hiccup might
+    retry: (count, error) =>
+      count < 2 &&
+      !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+  });
 }
 
 export function useLogin() {

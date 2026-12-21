@@ -59,6 +59,10 @@ const messages: Record<string, string> = {
   SOCIAL_EMAIL_TAKEN:
     "Konto z tym adresem e-mail już istnieje. Zaloguj się hasłem albo przez inny portal.",
   SOCIAL_ACCOUNT_BLOCKED: "To konto jest zablokowane.",
+  SOCIAL_ALREADY_LINKED: "To konto portalu jest już połączone z innym kontem.",
+  SOCIAL_LAST_LOGIN_METHOD:
+    "Nie możesz rozłączyć ostatniego sposobu logowania.",
+  SOCIAL_NOT_LINKED: "Ten portal nie jest połączony z Twoim kontem.",
   ADDRESS_REQUIRED: "Podaj adres wysyłki.",
   RECIPIENT_NAME_REQUIRED:
     "Podaj imię i nazwisko odbiorcy w profilu, aby złożyć zamówienie.",
