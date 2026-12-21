@@ -1,4 +1,5 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const TIMEOUT_MS = 10_000;
 // A photo of up to 10 MB over a slow connection needs more than the 10 s of a normal call
 const UPLOAD_TIMEOUT_MS = 60_000;

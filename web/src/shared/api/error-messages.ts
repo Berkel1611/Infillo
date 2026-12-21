@@ -52,6 +52,13 @@ const messages: Record<string, string> = {
   QUANTITY_LIMIT: "W koszyku może być najwyżej 10 sztuk jednego wariantu.",
   CART_ITEM_NOT_FOUND: "Nie znaleziono tej pozycji w koszyku. Odśwież stronę.",
   CART_EMPTY: "Twój koszyk jest pusty.",
+  SOCIAL_CANCELLED: "Anulowano logowanie przez portal.",
+  SOCIAL_FAILED: "Nie udało się zalogować przez portal. Spróbuj ponownie.",
+  SOCIAL_NO_EMAIL:
+    "Portal nie udostępnił adresu e-mail, więc nie możemy założyć konta.",
+  SOCIAL_EMAIL_TAKEN:
+    "Konto z tym adresem e-mail już istnieje. Zaloguj się hasłem albo przez inny portal.",
+  SOCIAL_ACCOUNT_BLOCKED: "To konto jest zablokowane.",
   ADDRESS_REQUIRED: "Podaj adres wysyłki.",
   RECIPIENT_NAME_REQUIRED:
     "Podaj imię i nazwisko odbiorcy w profilu, aby złożyć zamówienie.",

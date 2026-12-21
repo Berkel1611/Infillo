@@ -23,8 +23,11 @@ import { Input } from "@/shared/ui/input";
 import { PasswordInput } from "@/shared/ui/password-input";
 import { Spinner } from "@/shared/ui/spinner";
 
+import { SocialLoginButtons } from "./SocialLoginButtons";
+
 import { useLogin } from "../hooks";
 import { safeNextPath, withNext } from "../redirect";
+import { socialErrorMessage } from "../social";
 import type { LoginInput } from "../types";
 import { loginPasswordRules, loginRules } from "../validation";
 
@@ -36,7 +39,10 @@ function isCredentialsError(error: unknown): boolean {
 }
 
 export function LoginForm() {
-  const next = safeNextPath(useSearchParams().get("next"));
+  const searchParams = useSearchParams();
+  const next = safeNextPath(searchParams.get("next"));
+  // The API sends the browser back here with ?error=SOCIAL_... when a portal login fails
+  const socialError = socialErrorMessage(searchParams.get("error"));
   const loginMutation = useLogin();
   const form = useForm<LoginInput>({
     defaultValues: { login: "", password: "" },
@@ -75,6 +81,11 @@ export function LoginForm() {
       <CardContent>
         <form onSubmit={onSubmit} noValidate>
           <FieldGroup>
+            {socialError !== null && !loginMutation.isError && (
+              <FormAlert title="Nie udało się zalogować przez portal">
+                {socialError}
+              </FormAlert>
+            )}
             {loginMutation.isError && (
               <FormAlert
                 title="Nie udało się zalogować"
@@ -115,6 +126,7 @@ export function LoginForm() {
             </Button>
           </FieldGroup>
         </form>
+        <SocialLoginButtons next={next} />
       </CardContent>
       <CardFooter className="justify-center">
         <p className="text-sm text-muted-foreground">

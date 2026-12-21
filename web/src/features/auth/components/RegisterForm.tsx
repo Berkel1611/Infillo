@@ -24,6 +24,8 @@ import { Input } from "@/shared/ui/input";
 import { PasswordInput } from "@/shared/ui/password-input";
 import { Spinner } from "@/shared/ui/spinner";
 
+import { SocialLoginButtons } from "./SocialLoginButtons";
+
 import { useRegister } from "../hooks";
 import { safeNextPath, withNext } from "../redirect";
 import type { RegisterInput } from "../types";
@@ -172,6 +174,7 @@ export function RegisterForm() {
             </Button>
           </FieldGroup>
         </form>
+        <SocialLoginButtons next={next} />
       </CardContent>
       <CardFooter className="justify-center">
         <p className="text-sm text-muted-foreground">
