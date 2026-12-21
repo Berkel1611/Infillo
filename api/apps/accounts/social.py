@@ -53,6 +53,7 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         user = sociallogin.user
         email = valid_email_or_none(data.get("email"))
         user.email = User.objects.normalize_email(email) if email else ""
+        self._keep_only_verified_addresses(sociallogin)
         user.first_name, user.last_name = split_provider_name(
             data.get("first_name"), data.get("last_name"), data.get("name")
         )
@@ -60,6 +61,19 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         public = sociallogin.account.provider in PUBLIC_HANDLE_PROVIDERS
         user.username = (data.get("username") or "") if public else ""
         return user
+
+    @staticmethod
+    def _keep_only_verified_addresses(sociallogin) -> None:
+        """A trusted portal vouches for its flags, so what it did not confirm is not stored.
+
+        GitHub lists every address the user added, confirmed or not. When at least one is
+        verified, only those become the account's e-mail records; an unconfirmed address must
+        not sit among them (it could later be mistaken for the user's own)."""
+        if sociallogin.account.provider not in TRUSTED_EMAIL_PROVIDERS:
+            return
+        verified = [address for address in sociallogin.email_addresses if address.verified]
+        if verified:
+            sociallogin.email_addresses = verified
 
     def save_user(self, request, sociallogin, form=None):
         """allauth would fill an empty username from the first name and the e-mail: that would

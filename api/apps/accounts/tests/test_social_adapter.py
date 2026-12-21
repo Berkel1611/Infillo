@@ -288,6 +288,39 @@ def test_second_trusted_portal_joins_the_account_the_first_one_created() -> None
     assert set(SocialAccount.objects.values_list("provider", flat=True)) == {"google", "github"}
 
 
+def github_with_private_email(*addresses: tuple[str, bool, bool]) -> dict:
+    """A GitHub user who keeps the e-mail private: the profile has none, only /user/emails
+    (as (address, primary, verified) tuples) tells."""
+    emails = [{"email": e, "primary": pr, "verified": v} for e, pr, v in addresses]
+    return {"id": "1", "login": "jan-k", "name": "Jan Kowalski", "email": None, "emails": emails}
+
+
+def test_github_user_with_a_private_email_gets_the_verified_primary_address() -> None:
+    """The profile of a private user has no e-mail; the account must use the verified primary
+    one from the list instead of refusing the sign-up."""
+    data = github_with_private_email(
+        ("other@test.pl", False, True), ("private@test.pl", True, True)
+    )
+
+    response, _ = portal_login("github", data)
+
+    assert response.status_code == 302
+    assert User.objects.get().email == "private@test.pl"
+
+
+def test_unverified_addresses_of_a_trusted_portal_are_not_stored() -> None:
+    """GitHub lists addresses the user added but never confirmed. Nothing is stored for them:
+    an address the portal did not vouch for must not appear among the account's e-mails."""
+    data = github_with_private_email(
+        ("private@test.pl", True, True), ("unconfirmed@test.pl", False, False)
+    )
+
+    portal_login("github", data)
+
+    stored = EmailAddress.objects.filter(user=User.objects.get())
+    assert [(a.email, a.verified) for a in stored] == [("private@test.pl", True)]
+
+
 def test_blocked_account_is_refused_also_when_already_linked() -> None:
     blocked = make_user(password=None)
     SocialAccount.objects.create(user=blocked, provider="github", uid="1")
