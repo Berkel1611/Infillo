@@ -33,7 +33,8 @@ export function useCsrfToken() {
     // A token is cheap and the cookie behind it may have changed: never reuse an old one
     staleTime: 0,
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    // Logging in or connecting in another tab replaces the token: fetch it again on return
+    refetchOnWindowFocus: "always",
     // A 4xx will not fix itself; a network hiccup might
     retry: (count, error) =>
       count < 2 &&

@@ -70,6 +70,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # The admin must not accept a session opened by a portal (needs session and user above)
+    "apps.accounts.middleware.EndPortalSessionOnAdminMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",  # required by allauth
@@ -183,3 +185,8 @@ SIMPLE_JWT = {
 AUTH_COOKIE_NAME = "infillo_access_token"
 AUTH_COOKIE_SECURE = env.bool("AUTH_COOKIE_SECURE", default=False)  # True behind HTTPS
 AUTH_COOKIE_SAMESITE = "Lax"
+# The social login keeps a short Django session and a CSRF cookie: as sensitive as the JWT
+SESSION_COOKIE_SECURE = AUTH_COOKIE_SECURE
+CSRF_COOKIE_SECURE = AUTH_COOKIE_SECURE
+# The portal forms are full page posts, so a CSRF refusal must land on the frontend
+CSRF_FAILURE_VIEW = "apps.accounts.views.csrf_failure"

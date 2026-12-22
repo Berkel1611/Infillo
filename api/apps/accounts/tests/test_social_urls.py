@@ -41,7 +41,8 @@ def test_start_requires_a_csrf_token() -> None:
         "/accounts/github/login/", {"process": "login"}
     )
 
-    assert response.status_code == 403
+    # Refused, and the browser (a plain form posted it) ends up on our login page
+    assert response.headers["Location"] == "http://localhost:3000/login?error=SOCIAL_FAILED"
 
 
 def test_start_with_a_csrf_token_redirects_to_the_portal() -> None:
@@ -98,7 +99,7 @@ def test_start_from_a_foreign_origin_is_refused() -> None:
         HTTP_ORIGIN="https://evil.example",
     )
 
-    assert response.status_code == 403
+    assert response.headers["Location"] == "http://localhost:3000/login?error=SOCIAL_FAILED"
 
 
 def stored_next(client: Client) -> list[str | None]:

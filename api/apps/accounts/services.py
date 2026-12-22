@@ -4,6 +4,7 @@ import re
 import secrets
 from urllib.parse import unquote
 
+from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.models import Group
@@ -136,6 +137,10 @@ def unlink_social_account(user, provider: str) -> None:
         if not user.has_usable_password() and not accounts.exclude(provider=provider).exists():
             raise AppError("SOCIAL_LAST_LOGIN_METHOD", 409)
         accounts.filter(provider=provider).delete()
+        # A "verified" record is what lets a portal join the account by e-mail again. Without
+        # this, a disconnected (e.g. stolen) portal account would simply link itself back.
+        # The record does not say which portal vouched, so every flag is cleared
+        EmailAddress.objects.filter(user=user).update(verified=False)
 
 
 def authenticate_user(*, login: str, password: str):

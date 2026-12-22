@@ -5,6 +5,7 @@ frontend with an error code (`?error=SOCIAL_...`) instead of one of allauth's HT
 
 from allauth.account.internal.emailkit import valid_email_or_none
 from allauth.account.models import EmailAddress
+from allauth.account.signals import user_logged_in
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
 from allauth.socialaccount.models import SocialAccount
@@ -12,6 +13,7 @@ from allauth.socialaccount.providers.base import AuthProcess
 from allauth.socialaccount.providers.base.constants import AuthError
 from django.conf import settings
 from django.contrib.auth import get_user_model, logout
+from django.dispatch import receiver
 from django.http import HttpResponseRedirect
 
 from apps.accounts.services import generate_username, split_provider_name
@@ -30,6 +32,8 @@ CONNECT_SESSION_FLAG = "infillo_social_connect"
 # ... and it expires quickly: a user who never comes back from the portal must not keep a
 # logged-in Django session for weeks (it would open the admin for staff accounts)
 CONNECT_SESSION_SECONDS = 600
+# Set on a session opened by a portal login: such a session never opens the Django admin
+PORTAL_SESSION_FLAG = "social_login_session"
 # Where a finished connection goes: the view that turns the session back into the JWT cookie
 CONNECT_REDIRECT = "/auth/social/complete?next=/account"
 
@@ -47,6 +51,13 @@ def _refuse(request, code: str) -> None:
     raise ImmediateHttpResponse(frontend_error_response(code, path))
 
 
+@receiver(user_logged_in)
+def mark_portal_session(sender, request, user, **kwargs) -> None:
+    """allauth sends this after the session is set up, so the mark survives the login."""
+    if kwargs.get("sociallogin") is not None:
+        request.session[PORTAL_SESSION_FLAG] = True
+
+
 class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
     def populate_user(self, request, sociallogin, data):
         """Fills the NEW user from the portal's profile. Not saved yet."""
@@ -54,6 +65,13 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         email = valid_email_or_none(data.get("email"))
         user.email = User.objects.normalize_email(email) if email else ""
         self._apply_email_trust(sociallogin)
+        # Only the account's own address is kept. Others would become records that later
+        # collide with another sign-up (a GitHub user can have many)
+        sociallogin.email_addresses = [
+            address
+            for address in sociallogin.email_addresses
+            if address.email.lower() == user.email.lower()
+        ]
         user.first_name, user.last_name = split_provider_name(
             data.get("first_name"), data.get("last_name"), data.get("name")
         )
@@ -107,7 +125,15 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
             _refuse(request, "SOCIAL_NO_EMAIL")  # the e-mail is the account's identifier
         existing = User.objects.filter(email__iexact=user.email).first()
         if existing is None:
+            # allauth would also find the address among the stored records and send the user
+            # to a signup page we do not have (a 500), so this refusal must come first
+            if EmailAddress.objects.filter(email__iexact=user.email).exists():
+                _refuse(request, "SOCIAL_EMAIL_TAKEN")
             return  # a new account
+        if existing.email.lower() != user.email.lower():
+            # The database's UPPER() treats some different letters as one (dotless i and I),
+            # so a look-alike domain would match. It is not the same address: never link.
+            _refuse(request, "SOCIAL_EMAIL_TAKEN")
         if not existing.is_active:
             _refuse(request, "SOCIAL_ACCOUNT_BLOCKED")
         if not self._may_link_by_email(sociallogin, existing):
@@ -133,9 +159,7 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         return (
             sociallogin.account.provider in TRUSTED_EMAIL_PROVIDERS
             and verified
-            and EmailAddress.objects.filter(
-                user=existing, email__iexact=email, verified=True
-            ).exists()
+            and EmailAddress.objects.filter(user=existing, email=email, verified=True).exists()
             and not existing.has_usable_password()
             and not SocialAccount.objects.filter(user=existing)
             .exclude(provider__in=TRUSTED_EMAIL_PROVIDERS)

@@ -55,8 +55,9 @@ def connect(client: Client, portal: str = "github", **extra):
 def test_connect_requires_login() -> None:
     response = connect(browser_of())
 
-    assert response.status_code == 401
-    assert response.json() == {"code": "NOT_AUTHENTICATED"}
+    assert response.status_code == 302
+    assert response.headers["Location"] == f"{FRONTEND}/login?next=/account"
+    assert not Session.objects.exists()
 
 
 def test_connect_requires_a_csrf_token(regular_user) -> None:
@@ -64,7 +65,8 @@ def test_connect_requires_a_csrf_token(regular_user) -> None:
 
     response = client.post("/auth/social/github/connect", HTTP_ORIGIN=FRONTEND)
 
-    assert response.status_code == 403
+    assert response.status_code == 302
+    assert response.headers["Location"] == f"{FRONTEND}/account?error=SOCIAL_FAILED"
     assert not Session.objects.exists()
 
 
@@ -77,7 +79,8 @@ def test_connect_from_a_foreign_origin_is_refused(regular_user) -> None:
         HTTP_ORIGIN="https://evil.example",
     )
 
-    assert response.status_code == 403
+    assert response.headers["Location"] == f"{FRONTEND}/account?error=SOCIAL_FAILED"
+    assert not Session.objects.exists()
 
 
 def test_connect_accepts_only_post(regular_user) -> None:

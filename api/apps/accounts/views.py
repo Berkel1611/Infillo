@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model, login, logout
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
+from django.views.csrf import csrf_failure as django_csrf_failure
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from rest_framework import mixins, status, viewsets
@@ -81,6 +82,16 @@ def social_complete(request: HttpRequest) -> HttpResponse:
     return response
 
 
+def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:
+    """The portal forms (log in and connect) come from the frontend, and their token goes stale
+    when another tab logs in. Send those back with a message; Django's page for the rest."""
+    if request.path.startswith("/accounts/"):
+        return frontend_error_response("SOCIAL_FAILED")
+    if request.path.startswith("/auth/social/"):
+        return frontend_error_response("SOCIAL_FAILED", "/account")
+    return django_csrf_failure(request, reason=reason)
+
+
 @require_POST
 def social_connect(request: HttpRequest, provider: str) -> HttpResponse:
     """Starts connecting a portal account to the logged-in user.
@@ -91,7 +102,8 @@ def social_connect(request: HttpRequest, provider: str) -> HttpResponse:
     this is a plain Django view (not DRF) and the form posts from the frontend."""
     authenticated = CookieJWTAuthentication().authenticate(request)
     if authenticated is None:
-        return JsonResponse({"code": "NOT_AUTHENTICATED"}, status=401)
+        # A form post replaces the whole page: send the browser to log in, not a JSON error
+        return HttpResponseRedirect(f"{settings.FRONTEND_URL}/login?next=/account")
     try:
         portal = get_socialaccount_adapter().get_provider(request, provider)
     except (SocialApp.DoesNotExist, ImproperlyConfigured):
