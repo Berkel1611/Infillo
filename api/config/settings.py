@@ -157,6 +157,10 @@ SOCIALACCOUNT_PROVIDERS = {
     # the organisation's administrator, so it proves nothing about its owner
     "microsoft": {"APPS": _portal_app("MICROSOFT"), "TENANT": "consumers"},
 }
+# PKCE: the code a portal sends back can be exchanged only together with a secret that stays
+# in our session, so an intercepted code is useless (allauth leaves it off by default)
+for _portal in SOCIALACCOUNT_PROVIDERS.values():
+    _portal["OAUTH_PKCE_ENABLED"] = True
 SOCIALACCOUNT_ADAPTER = "apps.accounts.social.InfilloSocialAccountAdapter"
 # Matching an existing account by e-mail is done by our adapter (stricter than allauth's)
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = False

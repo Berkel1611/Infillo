@@ -1,5 +1,7 @@
 """Fixes from the security and code review of the social login (etap 12)."""
 
+from urllib.parse import parse_qs, urlparse
+
 import pytest
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
@@ -138,3 +140,15 @@ def test_admin_still_accepts_a_password_session(superuser) -> None:
 
 def test_google_token_route_is_not_exposed() -> None:
     assert Client().post("/accounts/google/login/token/").status_code == 404
+
+
+# --- PKCE: the code from the portal is useless without the secret kept in our session ---
+
+
+@pytest.mark.parametrize("portal", ["google", "discord", "github", "microsoft"])
+def test_start_of_the_flow_sends_a_pkce_challenge(portal: str) -> None:
+    response = Client().post(f"/accounts/{portal}/login/", {"process": "login"})
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["code_challenge"][0]
