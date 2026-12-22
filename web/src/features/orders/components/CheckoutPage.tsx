@@ -23,6 +23,7 @@ import { useCart } from "@/features/cart/hooks";
 import type { Cart } from "@/features/cart/types";
 import { formatPrice, variantLabel } from "@/features/catalog/availability";
 import { applyServerErrors } from "@/shared/api/apply-server-errors";
+import { ApiError } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 import { PageMessage, PageSpinner } from "@/shared/layout/page-states";
 import { Button } from "@/shared/ui/button";
@@ -129,6 +130,8 @@ type CheckoutFormProps = {
 function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
   const router = useRouter();
   const { data: user } = useCurrentUser();
+  // The name is optional on the account but required to ship: it is the recipient
+  const recipient = user ? `${user.first_name} ${user.last_name}`.trim() : "";
   const [remember, setRemember] = useState(address === null);
   const [generalError, setGeneralError] = useState<unknown>(null);
   // A second submit can arrive before React re-renders with `isPending`; the ref closes that gap
@@ -181,12 +184,29 @@ function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
           <FieldGroup>
             {generalError !== null && (
               <FormAlert title="Nie udało się złożyć zamówienia">
-                {errorMessage(generalError)}
+                {errorMessage(generalError)}{" "}
+                {generalError instanceof ApiError &&
+                  generalError.code === "RECIPIENT_NAME_REQUIRED" && (
+                    <Link href="/account" className="font-medium underline">
+                      Przejdź do profilu
+                    </Link>
+                  )}
               </FormAlert>
             )}
             <p className="text-sm text-muted-foreground">
-              Dostawa tylko na terenie Polski. Odbiorca:{" "}
-              {user ? `${user.first_name} ${user.last_name}` : "—"}.
+              Dostawa tylko na terenie Polski. Odbiorca: {recipient || "—"}.
+              {user && !recipient && (
+                <>
+                  {" "}
+                  <Link
+                    href="/account"
+                    className="rounded-sm font-medium text-foreground underline underline-offset-4"
+                  >
+                    Uzupełnij imię i nazwisko w profilu
+                  </Link>
+                  , aby złożyć zamówienie.
+                </>
+              )}
             </p>
             <FormField label="Ulica i numer" error={errors.street?.message}>
               {(control) => (

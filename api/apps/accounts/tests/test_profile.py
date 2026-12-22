@@ -68,7 +68,7 @@ def test_patch_rejects_username_taken_by_someone_else(login, regular_user, moder
     [
         ({"username": "ab"}, "username", "min_length"),
         ({"username": "bad@name"}, "username", "invalid_username"),
-        ({"first_name": ""}, "first_name", "blank"),
+        ({"first_name": "x" * 51}, "first_name", "max_length"),
         ({"last_name": "x" * 81}, "last_name", "max_length"),
     ],
 )
@@ -77,6 +77,59 @@ def test_patch_validates_fields(login, regular_user, payload, field, error_type)
 
     assert response.status_code == 400
     assert {"field": field, "type": error_type} in response.json()["fields"]
+
+
+def test_patch_one_name_keeps_the_pair_complete(login, regular_user) -> None:
+    """Changing only the last name is fine: the first name from the account completes the pair."""
+    response = login(regular_user).patch("/auth/me", {"last_name": "Nowak"}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["first_name"] == "Jan"
+    assert response.json()["last_name"] == "Nowak"
+
+
+@pytest.mark.parametrize(
+    ("payload", "missing"),
+    [({"first_name": ""}, "first_name"), ({"last_name": ""}, "last_name")],
+)
+def test_patch_cannot_clear_only_one_name(login, regular_user, payload, missing) -> None:
+    response = login(regular_user).patch("/auth/me", payload, format="json")
+
+    assert response.status_code == 400
+    assert {"field": missing, "type": "required"} in response.json()["fields"]
+    regular_user.refresh_from_db()
+    assert (regular_user.first_name, regular_user.last_name) == ("Jan", "Kowalski")
+
+
+def test_patch_cannot_fill_only_one_name_of_an_account_without_names(login, regular_user) -> None:
+    User.objects.filter(pk=regular_user.pk).update(first_name="", last_name="")
+
+    response = login(regular_user).patch("/auth/me", {"first_name": "Jan"}, format="json")
+
+    assert response.status_code == 400
+    assert {"field": "last_name", "type": "required"} in response.json()["fields"]
+
+
+def test_patch_username_cannot_be_blank(login, regular_user) -> None:
+    """Optional only at registration; in the profile the name stays (a free one was generated)."""
+    response = login(regular_user).patch("/auth/me", {"username": ""}, format="json")
+
+    assert response.status_code == 400
+    assert {"field": "username", "type": "blank"} in response.json()["fields"]
+
+
+def test_patch_names_can_be_cleared(login, regular_user) -> None:
+    """First and last name are optional (etap 12): a blank value is saved, not refused."""
+    response = login(regular_user).patch(
+        "/auth/me", {"first_name": "", "last_name": ""}, format="json"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["first_name"] == ""
+    assert response.json()["last_name"] == ""
+    regular_user.refresh_from_db()
+    assert regular_user.first_name == ""
+    assert regular_user.last_name == ""
 
 
 def test_patch_cannot_change_email_role_or_flags(login, regular_user) -> None:

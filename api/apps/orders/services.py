@@ -163,6 +163,13 @@ def place_order(
         if not items:
             raise AppError("CART_EMPTY", 400)
         shipping = _resolve_address(user, address)
+        # The order keeps a copy of the recipient's full name. The names are optional on the
+        # account (social login may bring none), so both are required here, before anything is
+        # written
+        first_name, last_name = user.first_name.strip(), user.last_name.strip()
+        if not (first_name and last_name):
+            raise AppError("RECIPIENT_NAME_REQUIRED", 400)
+        recipient_name = f"{first_name} {last_name}"
 
         # Lock and read the variants again: the cart's own copy may be stale by now
         variants = {
@@ -190,7 +197,7 @@ def place_order(
         order = Order.objects.create(
             user=user,
             total=total,
-            recipient_name=f"{user.first_name} {user.last_name}".strip(),
+            recipient_name=recipient_name,
             **shipping,
         )
         OrderItem.objects.bulk_create(

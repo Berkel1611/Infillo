@@ -124,6 +124,39 @@ def test_missing_address_is_refused(regular_user, variant, fill_cart):
     assert_untouched(regular_user, (variant, 5))
 
 
+def test_account_without_a_name_is_refused(regular_user, variant, profile_address, fill_cart):
+    """The recipient is copied from the account's name; an order cannot go out to nobody."""
+    User.objects.filter(pk=regular_user.pk).update(first_name="", last_name="")
+    regular_user.refresh_from_db()
+    fill_cart(regular_user, variant, 1)
+
+    error = refusal(lambda: place_order(regular_user))
+
+    assert (error.error_code, error.status_code) == ("RECIPIENT_NAME_REQUIRED", 400)
+    assert_untouched(regular_user, (variant, 5))
+
+
+# A half-filled name (only one of the two) cannot be stored: the database refuses it
+# (ck_user_names_pair). Names made of spaces are not empty for the constraint, so the guard in
+# place_order must still catch them.
+@pytest.mark.parametrize(
+    ("first_name", "last_name"),
+    [(" ", "  "), ("Jan", "   "), ("   ", "Kowalski")],
+    ids=["whitespace-only", "blank-last-with-spaces", "blank-first-with-spaces"],
+)
+def test_both_first_and_last_name_are_required(
+    regular_user, variant, profile_address, fill_cart, first_name, last_name
+):
+    User.objects.filter(pk=regular_user.pk).update(first_name=first_name, last_name=last_name)
+    regular_user.refresh_from_db()
+    fill_cart(regular_user, variant, 1)
+
+    error = refusal(lambda: place_order(regular_user))
+
+    assert (error.error_code, error.status_code) == ("RECIPIENT_NAME_REQUIRED", 400)
+    assert_untouched(regular_user, (variant, 5))
+
+
 @pytest.mark.parametrize("remember", [False, True])
 def test_address_from_the_request_is_used_and_remembered_only_on_request(
     regular_user, variant, fill_cart, remember

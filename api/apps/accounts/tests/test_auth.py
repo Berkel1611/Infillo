@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 import pytest
@@ -118,7 +119,8 @@ def test_register_rejects_weak_passwords_with_validator_code(password: str, code
         ("username", "ab", "min_length"),
         ("username", "has space", "invalid_username"),
         ("username", "bad@name", "invalid_username"),
-        ("first_name", "", "blank"),
+        ("first_name", "x" * 51, "max_length"),
+        ("last_name", "x" * 81, "max_length"),
     ],
 )
 def test_register_rejects_invalid_fields(field: str, value: str, error_type: str) -> None:
@@ -128,12 +130,73 @@ def test_register_rejects_invalid_fields(field: str, value: str, error_type: str
     assert {"field": field, "type": error_type} in response.json()["fields"]
 
 
+# First and last name are optional (both or none), and so is the username (a free one is
+# generated): social accounts may come without them (etap 12)
+REQUIRED_REGISTER_FIELDS = {"email", "password"}
+
+
 def test_register_requires_all_fields() -> None:
     response = post_json(APIClient(), "/auth/register", {})
 
     assert response.status_code == 400
     required = {(item["field"], item["type"]) for item in response.json()["fields"]}
-    assert required == {(name, "required") for name in REGISTER_PAYLOAD}
+    assert required == {(name, "required") for name in REQUIRED_REGISTER_FIELDS}
+
+
+def test_register_without_names() -> None:
+    payload = {name: REGISTER_PAYLOAD[name] for name in REQUIRED_REGISTER_FIELDS}
+
+    response = post_json(APIClient(), "/auth/register", payload)
+
+    assert response.status_code == 201
+    assert response.json()["first_name"] == ""
+    assert response.json()["last_name"] == ""
+
+
+def test_register_with_blank_names() -> None:
+    response = post_json(
+        APIClient(), "/auth/register", register_payload(first_name="", last_name="")
+    )
+
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("given", "missing"),
+    [({"first_name": "Jan", "last_name": ""}, "last_name"), ({"last_name": "Nowak"}, "first_name")],
+)
+def test_register_requires_first_and_last_name_together(given, missing) -> None:
+    payload = register_payload(first_name="", last_name="")
+    payload.update(given)
+
+    response = post_json(APIClient(), "/auth/register", payload)
+
+    assert response.status_code == 400
+    assert {"field": missing, "type": "required"} in response.json()["fields"]
+    assert not User.objects.exists()
+
+
+@pytest.mark.parametrize("username", [None, ""])
+def test_register_without_username_generates_one(username) -> None:
+    payload = {name: REGISTER_PAYLOAD[name] for name in ("email", "password")}
+    if username is not None:
+        payload["username"] = username
+
+    response = post_json(APIClient(), "/auth/register", payload)
+
+    assert response.status_code == 201
+    assert re.fullmatch(r"user\d{5,6}", response.json()["username"])
+
+
+def test_generated_usernames_of_two_registrations_differ() -> None:
+    first = post_json(
+        APIClient(), "/auth/register", {"email": "a@test.pl", "password": PASSWORD}
+    ).json()
+    second = post_json(
+        APIClient(), "/auth/register", {"email": "b@test.pl", "password": PASSWORD}
+    ).json()
+
+    assert first["username"] != second["username"]
 
 
 # --- login ---

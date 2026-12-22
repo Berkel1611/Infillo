@@ -1,8 +1,11 @@
 "use client";
 
+import { Suspense } from "react";
+
 import { useCurrentUser } from "@/features/auth/hooks";
 
 import { AddressForm } from "./AddressForm";
+import { ConnectedAccounts } from "./ConnectedAccounts";
 import { ProfileForm } from "./ProfileForm";
 import { ThemePicker } from "./ThemePicker";
 
@@ -18,6 +21,10 @@ export function AccountPage() {
       <h1 className="text-3xl font-semibold">Konto</h1>
       <ProfileForm user={user} />
       <AddressForm />
+      {/* ConnectedAccounts reads ?error= (useSearchParams): needs Suspense */}
+      <Suspense fallback={null}>
+        <ConnectedAccounts />
+      </Suspense>
       <ThemePicker user={user} />
     </div>
   );

@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinLengthValidator, RegexValidator
 from django.db import models
+from django.db.models import Q
 from django.db.models.functions import Lower
 
 from apps.accounts.managers import UserManager
@@ -41,9 +42,11 @@ class User(AbstractUser):
         error_messages={"unique": "A user with that username already exists."},
     )
     email = models.EmailField("email address", unique=True)
-    # Redefined to make them required (AbstractUser allows blank) and set our limits
-    first_name = models.CharField("first name", max_length=50)
-    last_name = models.CharField("last name", max_length=80)
+    # Redefined to set our limits. Optional (blank=True): an account made through a social portal
+    # may come without them; they are required only when placing an order (orders service).
+    # blank is validation only: the column stays NOT NULL and an empty name is stored as ""
+    first_name = models.CharField("first name", max_length=50, blank=True)
+    last_name = models.CharField("last name", max_length=80, blank=True)
     # The color theme chosen in the profile. NULL = follow the default theme; deleting a theme
     # sends its users back to the default instead of failing. related_name="+" because nobody
     # asks a theme for its users
@@ -60,6 +63,12 @@ class User(AbstractUser):
         constraints = [
             # "Jan" and "jan" are the same username (login is case-insensitive)
             models.UniqueConstraint(Lower("username"), name="uq_user_username_lower"),
+            # Both names or none: a half-filled name cannot be printed as a recipient. The
+            # serializers refuse it with a field error first; this is the database's own guard
+            models.CheckConstraint(
+                condition=Q(first_name="", last_name="") | (~Q(first_name="") & ~Q(last_name="")),
+                name="ck_user_names_pair",
+            ),
         ]
 
     @property
