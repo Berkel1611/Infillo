@@ -26,7 +26,7 @@ pytestmark = pytest.mark.django_db
 
 User = get_user_model()
 
-PORTALS = ("google", "facebook", "github", "microsoft")
+PORTALS = ("google", "discord", "github", "microsoft")
 
 
 @pytest.fixture(autouse=True)
@@ -55,9 +55,9 @@ def profile(portal: str, uid: str = "1", **given) -> dict:
     if portal == "google":
         data = {"sub": uid, "given_name": first, "family_name": last, "email_verified": verified}
         return {**data, "email": email} if email else data
-    if portal == "facebook":
-        data = {"id": uid, "first_name": first, "last_name": last, "name": f"{first} {last}"}
-        return {**data, "email": email} if email else data
+    if portal == "discord":
+        data = {"id": uid, "username": handle}  # Discord has no first or last name
+        return {**data, "email": email, "verified": verified} if email else data
     data = {"id": uid, "givenName": first, "surname": last, "mailNickname": "jan.kowalski"}
     return {**data, "mail": email} if email else data  # microsoft
 
@@ -95,7 +95,7 @@ def make_user(email="jan@test.pl", username="jan", password="BardzoTajne1", **ex
 
 def make_portal_user(email="jan@test.pl", username="jan", verified=True):
     """An account as a portal sign-up leaves it: no password and an e-mail record whose flag is
-    the portal's (a trusted portal sets True, Facebook never does)."""
+    the portal's (only a trusted portal leaves True)."""
     user = make_user(email=email, username=username, password=None)
     EmailAddress.objects.create(user=user, email=email, verified=verified, primary=True)
     return user
@@ -117,7 +117,14 @@ def test_new_account_is_created_from_the_profile(settings) -> None:
     assert mail.outbox == []  # no verification mail: the project does not verify e-mails
 
 
-@pytest.mark.parametrize("portal", ["google", "facebook", "microsoft"])
+def test_discord_handle_becomes_the_username() -> None:
+    """A Discord username is a public handle, like a GitHub login; it may contain a dot."""
+    portal_login("discord", profile("discord", handle="jan.k_3d"))
+
+    assert User.objects.get().username == "jan.k_3d"
+
+
+@pytest.mark.parametrize("portal", ["google", "microsoft"])
 def test_username_is_generated_when_the_portal_has_no_public_handle(portal: str) -> None:
     """Never from the e-mail, the real name or Microsoft's mailNickname: a username is public."""
     portal_login(portal, profile(portal, email="jan.kowalski@test.pl"))
@@ -125,9 +132,9 @@ def test_username_is_generated_when_the_portal_has_no_public_handle(portal: str)
     assert re.fullmatch(r"user\d{5,6}", User.objects.get().username)
 
 
-@pytest.mark.parametrize("portal", ["facebook", "microsoft"])
+@pytest.mark.parametrize("portal", ["discord", "microsoft"])
 def test_new_account_is_created_although_the_portal_does_not_verify_the_email(portal: str) -> None:
-    """Facebook never marks an e-mail as verified and Microsoft sends no flag at all; the two are
+    """Discord may report an unconfirmed address and Microsoft sends no flag at all; the two are
     still our required extra portals, so a NEW account must not depend on that flag."""
     response, request = portal_login(portal, profile(portal, verified=False))
 
@@ -142,7 +149,7 @@ def test_new_account_is_created_although_the_portal_does_not_verify_the_email(po
         ("github", {"name": "Anna Maria Nowak"}, ("Anna", "Maria Nowak")),
         ("github", {"name": "janek3d"}, ("", "")),
         ("google", {"first": "Anna", "last": "Nowak"}, ("Anna", "Nowak")),
-        ("facebook", {"first": "Anna", "last": "Nowak"}, ("Anna", "Nowak")),
+        ("discord", {}, ("", "")),  # a handle only, never a real name
         ("microsoft", {"first": "Anna", "last": "Nowak"}, ("Anna", "Nowak")),
         ("google", {"first": "Anna", "last": ""}, ("", "")),  # both or none
     ],
@@ -167,7 +174,7 @@ def test_no_email_is_refused(portal: str) -> None:
     assert not request.user.is_authenticated
 
 
-@pytest.mark.parametrize("portal", ["facebook", "microsoft"])
+@pytest.mark.parametrize("portal", ["microsoft"])
 def test_untrusted_portal_never_links_to_an_existing_account(portal: str) -> None:
     make_user(password=None)  # even an account without a password
 
@@ -178,7 +185,7 @@ def test_untrusted_portal_never_links_to_an_existing_account(portal: str) -> Non
     assert not request.user.is_authenticated
 
 
-@pytest.mark.parametrize("portal", ["google", "github"])
+@pytest.mark.parametrize("portal", ["google", "github", "discord"])
 def test_trusted_portal_links_to_an_account_without_a_password(portal: str) -> None:
     existing = make_portal_user()
 
@@ -190,7 +197,7 @@ def test_trusted_portal_links_to_an_account_without_a_password(portal: str) -> N
     assert SocialAccount.objects.filter(user=existing, provider=portal).exists()
 
 
-@pytest.mark.parametrize("portal", ["google", "github"])
+@pytest.mark.parametrize("portal", ["google", "github", "discord"])
 def test_trusted_portal_does_not_link_to_an_account_with_a_password(portal: str) -> None:
     """Pre-account takeover: whoever registered with the victim's address knows that password."""
     make_user()
@@ -203,9 +210,9 @@ def test_trusted_portal_does_not_link_to_an_account_with_a_password(portal: str)
 
 
 def test_trusted_portal_does_not_link_to_an_account_that_has_an_untrusted_portal() -> None:
-    """The same attack made through Facebook: its owner could still sign in there."""
+    """The same attack made through Microsoft: its owner could still sign in there."""
     existing = make_portal_user()
-    SocialAccount.objects.create(user=existing, provider="facebook", uid="777")
+    SocialAccount.objects.create(user=existing, provider="microsoft", uid="777")
 
     response, _ = portal_login("google", profile("google"))
 
@@ -213,7 +220,7 @@ def test_trusted_portal_does_not_link_to_an_account_that_has_an_untrusted_portal
     assert SocialAccount.objects.filter(user=existing).count() == 1
 
 
-@pytest.mark.parametrize("portal", ["google", "github"])
+@pytest.mark.parametrize("portal", ["google", "github", "discord"])
 def test_trusted_portal_with_an_unverified_email_does_not_link(portal: str) -> None:
     make_portal_user()
 
@@ -224,7 +231,8 @@ def test_trusted_portal_with_an_unverified_email_does_not_link(portal: str) -> N
 
 
 @pytest.mark.parametrize(
-    ("portal", "verified"), [("github", True), ("google", True), ("facebook", False)]
+    ("portal", "verified"),
+    [("github", True), ("google", True), ("discord", True), ("microsoft", False)],
 )
 def test_signup_records_whether_the_portal_verified_the_email(portal, verified) -> None:
     """That record is what later decides whether the address was ever proven (see below)."""
@@ -235,7 +243,7 @@ def test_signup_records_whether_the_portal_verified_the_email(portal, verified) 
 
 
 def test_account_whose_email_was_never_verified_is_not_linked_by_email() -> None:
-    """An account made through Facebook (flag False) must not take in a trusted portal."""
+    """An account made through Microsoft (flag False) must not take in a trusted portal."""
     make_portal_user(verified=False)
 
     response, _ = portal_login("google", profile("google"))
@@ -253,10 +261,10 @@ def test_account_without_any_email_record_is_not_linked_by_email() -> None:
 
 
 def test_pre_account_takeover_by_connect_and_disconnect_does_not_work() -> None:
-    """The attack: sign up through Facebook with the victim's address, connect an own GitHub
-    from the profile (no e-mail rules there), disconnect Facebook. What is left looks like a
+    """The attack: sign up through Microsoft with the victim's address, connect an own GitHub
+    from the profile (no e-mail rules there), disconnect Microsoft. What is left looks like a
     clean account with a trusted portal, but the address was never verified."""
-    portal_login("facebook", profile("facebook", uid="f1", email="victim@test.pl"))
+    portal_login("microsoft", profile("microsoft", uid="m1", email="victim@test.pl"))
     attacker_account = User.objects.get(email="victim@test.pl")
     portal_login(
         "github",
@@ -264,7 +272,7 @@ def test_pre_account_takeover_by_connect_and_disconnect_does_not_work() -> None:
         user=attacker_account,
         process="connect",
     )
-    SocialAccount.objects.filter(provider="facebook").delete()
+    SocialAccount.objects.filter(provider="microsoft").delete()
 
     response, request = portal_login(
         "google", profile("google", uid="victim", email="victim@test.pl")
@@ -354,6 +362,15 @@ def test_unverified_profile_address_cannot_claim_somebody_elses_account() -> Non
     assert User.objects.count() == 2
 
 
+@pytest.mark.parametrize("portal", ["microsoft"])
+def test_untrusted_portal_never_leaves_a_verified_email_record(portal: str) -> None:
+    """A verified record is what later allows linking by e-mail, so only a trusted portal may
+    create one."""
+    portal_login(portal, profile(portal, verified=True))
+
+    assert not EmailAddress.objects.filter(verified=True).exists()
+
+
 def test_blocked_account_is_refused_also_when_already_linked() -> None:
     blocked = make_user(password=None)
     SocialAccount.objects.create(user=blocked, provider="github", uid="1")
@@ -365,7 +382,7 @@ def test_blocked_account_is_refused_also_when_already_linked() -> None:
     assert not request.user.is_authenticated
 
 
-@pytest.mark.parametrize("portal", ["google", "facebook"])
+@pytest.mark.parametrize("portal", ["google", "discord"])
 def test_blocked_account_is_refused_when_found_by_email(portal: str) -> None:
     blocked = make_user(password=None)
     User.objects.filter(pk=blocked.pk).update(is_active=False)
@@ -377,10 +394,10 @@ def test_blocked_account_is_refused_when_found_by_email(portal: str) -> None:
 
 
 def test_second_login_with_the_same_portal_account_uses_the_same_user() -> None:
-    portal_login("facebook", profile("facebook", uid="9"))
+    portal_login("discord", profile("discord", uid="9"))
     first = User.objects.get()
 
-    response, request = portal_login("facebook", profile("facebook", uid="9", first="Inne"))
+    response, request = portal_login("discord", profile("discord", uid="9", first="Inne"))
 
     assert response.status_code == 302
     assert request.user == first
@@ -421,11 +438,11 @@ def test_connect_adds_the_portal_account_to_the_logged_in_user() -> None:
 
     # A different e-mail than the account's: the logged-in session is the proof of identity
     response, _ = portal_login(
-        "facebook", profile("facebook", email="other@test.pl"), user=me, process="connect"
+        "discord", profile("discord", email="other@test.pl"), user=me, process="connect"
     )
 
     assert response.status_code == 302
-    assert SocialAccount.objects.filter(user=me, provider="facebook").exists()
+    assert SocialAccount.objects.filter(user=me, provider="discord").exists()
     assert User.objects.count() == 1
 
 
@@ -434,7 +451,7 @@ def test_connect_skips_the_email_rules() -> None:
     make_user(email="other@test.pl", username="other")  # the portal's address belongs to another
 
     response, _ = portal_login(
-        "facebook", profile("facebook", email="other@test.pl"), user=me, process="connect"
+        "discord", profile("discord", email="other@test.pl"), user=me, process="connect"
     )
 
     assert SocialAccount.objects.filter(user=me).exists()

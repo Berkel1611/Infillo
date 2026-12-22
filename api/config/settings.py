@@ -32,7 +32,7 @@ INSTALLED_APPS = [
     "allauth.account",
     "allauth.socialaccount",
     "allauth.socialaccount.providers.google",
-    "allauth.socialaccount.providers.facebook",
+    "allauth.socialaccount.providers.discord",
     "allauth.socialaccount.providers.github",
     "allauth.socialaccount.providers.microsoft",
     # Our apps
@@ -149,7 +149,7 @@ def _portal_app(name: str) -> list[dict[str, str]]:
 
 SOCIALACCOUNT_PROVIDERS = {
     "google": {"APPS": _portal_app("GOOGLE"), "SCOPE": ["profile", "email"]},
-    "facebook": {"APPS": _portal_app("FACEBOOK"), "SCOPE": ["email", "public_profile"]},
+    "discord": {"APPS": _portal_app("DISCORD"), "SCOPE": ["identify", "email"]},
     "github": {"APPS": _portal_app("GITHUB"), "SCOPE": ["read:user", "user:email"]},
     # "consumers" = personal accounts only: the address of a work or school account is set by
     # the organisation's administrator, so it proves nothing about its owner

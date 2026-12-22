@@ -18,12 +18,12 @@ from apps.accounts.services import generate_username, split_provider_name
 
 User = get_user_model()
 
-# Portals whose "this e-mail is verified" flag we believe. Facebook never sets it and Microsoft
-# sends none, so they can create accounts but never be matched to an existing one by e-mail.
-TRUSTED_EMAIL_PROVIDERS = frozenset({"google", "github"})
+# Portals whose "this e-mail is verified" flag we believe. Microsoft sends none, so it can
+# create accounts but is never matched to an existing one by e-mail.
+TRUSTED_EMAIL_PROVIDERS = frozenset({"google", "github", "discord"})
 # Portals whose username is a public handle. Not Microsoft's mailNickname: it is often the
 # local part of the e-mail address, and a username is shown to everybody.
-PUBLIC_HANDLE_PROVIDERS = frozenset({"github"})
+PUBLIC_HANDLE_PROVIDERS = frozenset({"github", "discord"})
 # Set on the short session that the "connect" view opens for a logged-in user (JWT), so that a
 # failed connection can end that session instead of leaving a logged-in session behind.
 CONNECT_SESSION_FLAG = "infillo_social_connect"
@@ -53,7 +53,7 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         user = sociallogin.user
         email = valid_email_or_none(data.get("email"))
         user.email = User.objects.normalize_email(email) if email else ""
-        self._use_verified_addresses(sociallogin)
+        self._apply_email_trust(sociallogin)
         user.first_name, user.last_name = split_provider_name(
             data.get("first_name"), data.get("last_name"), data.get("name")
         )
@@ -63,7 +63,7 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         return user
 
     @staticmethod
-    def _use_verified_addresses(sociallogin) -> None:
+    def _apply_email_trust(sociallogin) -> None:
         """A trusted portal vouches for its flags, so only what it confirmed is used.
 
         GitHub lists every address the user added, confirmed or not. When at least one is
@@ -71,6 +71,10 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
         is one of them (the primary first). The checks for a taken or blocked address run on
         that address, so an unconfirmed one must never be the account's identifier."""
         if sociallogin.account.provider not in TRUSTED_EMAIL_PROVIDERS:
+            # A stored "verified" record allows linking by e-mail later (_may_link_by_email),
+            # so a portal we do not trust must not create one, whatever it reports
+            for address in sociallogin.email_addresses:
+                address.verified = False
             return
         verified = sorted(
             (address for address in sociallogin.email_addresses if address.verified),
@@ -116,11 +120,11 @@ class InfilloSocialAccountAdapter(DefaultSocialAccountAdapter):
 
         All five must hold. A trusted, verified e-mail proves the person owns the address. The
         rest stop "pre-account takeover": someone who made an account with the victim's address
-        (with a password, or through Facebook) can still sign in, so the victim must not be
+        (with a password, or through Microsoft) can still sign in, so the victim must not be
         merged into it. The last condition is the one the attacker cannot change: the account's
         own e-mail record must be verified, i.e. a trusted portal vouched for that address when
         the account was created. (Checking only the password and the links is not enough: the
-        attacker can connect an own trusted portal from the profile and disconnect Facebook.)"""
+        attacker can connect an own trusted portal from the profile and disconnect Microsoft.)"""
         email = sociallogin.user.email.lower()
         verified = any(
             address.verified and address.email.lower() == email

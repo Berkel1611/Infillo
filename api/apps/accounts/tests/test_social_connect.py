@@ -16,7 +16,7 @@ pytestmark = pytest.mark.django_db
 
 User = get_user_model()
 FRONTEND = "http://localhost:3000"
-PORTALS = ("google", "facebook", "github", "microsoft")
+PORTALS = ("google", "discord", "github", "microsoft")
 
 
 @pytest.fixture(autouse=True)
@@ -159,7 +159,7 @@ def test_accounts_lists_the_connected_portals(login, regular_user) -> None:
     SocialAccount.objects.create(user=regular_user, provider="github", uid="1")
     SocialAccount.objects.create(user=regular_user, provider="google", uid="2")
     other = User.objects.create_user(email="b@test.pl", username="other", password=None)
-    SocialAccount.objects.create(user=other, provider="facebook", uid="3")
+    SocialAccount.objects.create(user=other, provider="discord", uid="3")
 
     response = login(regular_user).get("/auth/social/accounts")
 

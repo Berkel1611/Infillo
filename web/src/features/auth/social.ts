@@ -1,5 +1,5 @@
 import {
-  Facebook01Icon,
+  DiscordIcon,
   Github01Icon,
   GoogleIcon,
   MicrosoftIcon,
@@ -8,7 +8,7 @@ import {
 import { API_URL, ApiError, api } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/error-messages";
 
-export type SocialProviderId = "google" | "facebook" | "github" | "microsoft";
+export type SocialProviderId = "google" | "discord" | "github" | "microsoft";
 
 // The ids are the ones allauth uses in its URLs (/accounts/<id>/login/)
 export const SOCIAL_PROVIDERS: readonly {
@@ -16,7 +16,7 @@ export const SOCIAL_PROVIDERS: readonly {
   label: string;
 }[] = [
   { id: "google", label: "Google" },
-  { id: "facebook", label: "Facebook" },
+  { id: "discord", label: "Discord" },
   { id: "github", label: "GitHub" },
   { id: "microsoft", label: "Microsoft" },
 ];
@@ -25,7 +25,7 @@ export const SOCIAL_PROVIDERS: readonly {
 // because the button text already names the portal
 export const SOCIAL_ICONS: Record<SocialProviderId, typeof GoogleIcon> = {
   google: GoogleIcon,
-  facebook: Facebook01Icon,
+  discord: DiscordIcon,
   github: Github01Icon,
   microsoft: MicrosoftIcon,
 };
