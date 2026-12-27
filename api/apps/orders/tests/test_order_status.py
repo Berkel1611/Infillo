@@ -25,11 +25,18 @@ def refusal(call) -> AppError:
     return caught.value
 
 
+def paid(order: Order) -> Order:
+    """Skips the payment: these tests are about what happens after it."""
+    order.status = Order.Status.QUEUED
+    order.save(update_fields=["status"])
+    return order
+
+
 @pytest.fixture
 def order(regular_user, variant, fill_cart) -> Order:
-    """A queued order of `regular_user`."""
+    """A paid, queued order of `regular_user`."""
     fill_cart(regular_user, variant, 1)
-    return place_order(regular_user, address=ADDRESS)
+    return paid(place_order(regular_user, address=ADDRESS))
 
 
 def notifications(user, order):
@@ -66,6 +73,15 @@ def test_the_services_refuse_a_non_administrator_too(moderator, order):
 
 
 # --- the flow ---
+
+
+def test_an_unpaid_order_cannot_be_printed(login, administrator, regular_user, variant, fill_cart):
+    fill_cart(regular_user, variant, 1)
+    unpaid = place_order(regular_user, address=ADDRESS)
+
+    response = login(administrator).post(f"/orders/{unpaid.id}/print")
+
+    assert (response.status_code, code(response)) == (409, "ORDER_NOT_QUEUED")
 
 
 def test_print_then_ship(login, administrator, order):
@@ -126,7 +142,7 @@ def test_the_customer_gets_a_notification_for_every_step(administrator, regular_
 
 def test_an_administrator_is_not_told_about_their_own_order(administrator, variant, fill_cart):
     fill_cart(administrator, variant, 1)
-    own = place_order(administrator, address=ADDRESS)
+    own = paid(place_order(administrator, address=ADDRESS))
 
     print_order(administrator, own.id)
 

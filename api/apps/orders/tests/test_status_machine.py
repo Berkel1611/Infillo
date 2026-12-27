@@ -35,8 +35,8 @@ def test_forbidden_transition_is_a_409_with_the_actions_code(action, current):
 
 
 def test_every_pair_is_covered():
-    # 2 actions x 3 statuses: a new status or action must be added to the tables above
-    assert len(ALL_PAIRS) == 6
+    # 2 actions x 5 statuses: a new status or action must be added to the tables above
+    assert len(ALL_PAIRS) == 10
     assert set(ALLOWED) <= set(ALL_PAIRS)
 
 

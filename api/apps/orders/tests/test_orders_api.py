@@ -61,7 +61,7 @@ def test_post_places_the_order_and_returns_it(
     body = response.json()
     order = Order.objects.get()
     assert body["id"] == order.id
-    assert body["status"] == "queued"
+    assert body["status"] == "awaiting_payment"
     assert body["total"] == "20.00"
     assert body["recipient_name"] == "Jan Kowalski"
     assert body["address"] == {
@@ -184,7 +184,7 @@ def test_list_shows_only_own_orders_newest_first(login, regular_user, moderator,
     assert [row["id"] for row in body["results"]] == [second.id, first.id]
     assert body["results"][0] == {
         "id": second.id,
-        "status": "queued",
+        "status": "awaiting_payment",
         "total": "20.00",
         "item_count": 2,
         "created_at": body["results"][0]["created_at"],

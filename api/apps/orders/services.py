@@ -143,6 +143,11 @@ def _variant_label(variant: ProductVariant) -> str:
     return " / ".join(part for part in (variant.color, variant.material, variant.size) if part)
 
 
+def _taken_from_stock(variant: ProductVariant, quantity: int) -> int:
+    """Made to order: take what is on the shelf, never go below zero (the rest is printed)."""
+    return min(quantity, variant.stock) if variant.made_to_order else quantity
+
+
 def place_order(
     user,
     *,
@@ -210,12 +215,12 @@ def place_order(
                 unit_price=variant.price,
                 made_to_order=variant.made_to_order,
                 quantity=item.quantity,
+                stock_taken=_taken_from_stock(variant, item.quantity),
             )
             for item, variant in lines
         )
         for item, variant in lines:
-            # Made to order: take what is on the shelf, never go below zero (the rest is printed)
-            taken = min(item.quantity, variant.stock) if variant.made_to_order else item.quantity
+            taken = _taken_from_stock(variant, item.quantity)
             if taken:
                 # F() makes the database do the subtraction: no read-modify-write of our own
                 ProductVariant.objects.filter(pk=variant.pk).update(stock=F("stock") - taken)

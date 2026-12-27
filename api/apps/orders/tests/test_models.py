@@ -43,7 +43,7 @@ def test_deleting_a_variant_removes_it_from_carts(regular_user, variant):
     assert cart.items.count() == 0
 
 
-def test_order_default_status_is_queued(regular_user):
+def test_order_default_status_is_awaiting_payment(regular_user):
     order = Order.objects.create(
         user=regular_user,
         total=Decimal("10.00"),
@@ -53,7 +53,7 @@ def test_order_default_status_is_queued(regular_user):
         city="Białystok",
     )
 
-    assert order.status == Order.Status.QUEUED
+    assert order.status == Order.Status.AWAITING_PAYMENT
 
 
 def test_order_item_survives_variant_deletion(regular_user, variant):

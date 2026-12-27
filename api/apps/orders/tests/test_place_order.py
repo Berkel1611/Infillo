@@ -40,6 +40,19 @@ def assert_untouched(user, *variants_and_stock):
 # --- the happy path and the snapshot ---
 
 
+def test_stock_taken_is_what_left_the_shelf(
+    regular_user, variant, made_to_order_variant, profile_address, fill_cart
+):
+    ProductVariant.objects.filter(pk=made_to_order_variant.pk).update(stock=1)
+    fill_cart(regular_user, variant, 2)
+    fill_cart(regular_user, made_to_order_variant, 3)  # one from the shelf, two to be printed
+
+    order = place_order(regular_user)
+
+    taken = {row.variant_id: row.stock_taken for row in order.items.all()}
+    assert taken == {variant.id: 2, made_to_order_variant.id: 1}
+
+
 def test_places_order_with_snapshot(
     regular_user, variant, made_to_order_variant, profile_address, fill_cart
 ):
@@ -49,7 +62,7 @@ def test_places_order_with_snapshot(
 
     order = place_order(regular_user)
 
-    assert order.status == Order.Status.QUEUED
+    assert order.status == Order.Status.AWAITING_PAYMENT
     assert order.total == Decimal("40.00")
     assert order.user == regular_user
     assert order.recipient_name == "Jan Kowalski"
