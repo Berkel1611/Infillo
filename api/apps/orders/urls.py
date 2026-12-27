@@ -10,10 +10,12 @@ from apps.orders.views import (
     PayOrderView,
     PrintOrderView,
     ShipOrderView,
+    StripeWebhookView,
 )
 
 urlpatterns = [
     path("cart", CartDetailView.as_view()),
+    path("payments/stripe/webhook", StripeWebhookView.as_view()),
     path("cart/items", CartItemsView.as_view()),
     path("cart/items/<int:item_id>", CartItemView.as_view()),
     path("orders", OrdersView.as_view()),

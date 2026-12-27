@@ -1,6 +1,7 @@
 """Cart rules. The cart reserves nothing: it only refuses what can never be bought, and the real
 stock check happens again, under a row lock, when the order is placed."""
 
+import logging
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -21,6 +22,7 @@ from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderIt
 from apps.orders.status_machine import TRANSITIONS, Action, target_status
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 def get_or_create_cart(user) -> Cart:
@@ -381,3 +383,24 @@ def start_payment(user, order_id: int) -> str:
     # otherwise roll the cancellation back
     cancel_expired_order(order_id, session.id)
     raise AppError("ORDER_NOT_AWAITING_PAYMENT", 409)
+
+
+def apply_payment_event(event: dict) -> None:
+    """Acts on a verified Stripe event. Events about anything else are ignored: the account may
+    send many kinds, and an error answer would only make Stripe send them again."""
+    kind = event.get("type")
+    if kind not in ("checkout.session.completed", "checkout.session.expired"):
+        return
+    session = event["data"]["object"]
+    order_id = str((session.get("metadata") or {}).get("order_id", ""))
+    if not order_id.isdigit():
+        return
+
+    if kind == "checkout.session.expired":
+        cancel_expired_order(int(order_id), session["id"])
+    elif session.get("payment_status") == "paid":
+        paid = mark_order_paid(
+            int(order_id), session["id"], session["amount_total"], session["currency"]
+        )
+        if not paid:  # usually a repeated delivery; otherwise money without an order to match
+            logger.warning("Payment report ignored for order %s", order_id)

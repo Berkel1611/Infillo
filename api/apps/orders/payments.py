@@ -2,6 +2,7 @@
 `AppError`, so the order rules do not depend on the provider, and tests replace these functions
 instead of faking the network."""
 
+import json
 import logging
 import time
 from dataclasses import dataclass
@@ -84,3 +85,15 @@ def create_session(order: Order) -> CheckoutSession:
 
 def retrieve_session(session_id: str) -> CheckoutSession:
     return _call(_sessions().retrieve, session_id)
+
+
+def parse_event(payload: bytes, signature: str) -> dict:
+    """The event in a webhook request, only if Stripe signed exactly these bytes recently. The
+    signature is the only proof of who is calling: there is no user and no cookie."""
+    if not settings.STRIPE_WEBHOOK_SECRET:  # an empty secret would let anyone sign
+        raise AppError("PAYMENTS_NOT_CONFIGURED", 503)
+    try:
+        stripe.Webhook.construct_event(payload, signature, settings.STRIPE_WEBHOOK_SECRET)
+    except (ValueError, stripe.SignatureVerificationError) as error:
+        raise AppError("INVALID_SIGNATURE", 400) from error
+    return json.loads(payload)  # plain dicts; the library's objects have no .get()
