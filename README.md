@@ -91,4 +91,6 @@ npm run build
 
 ## Kolorystyka
 
-Trzy kolory bazowe aplikacji są w pliku `web/public/theme.css`. Pozostałe kolory są z nich wyliczane (`web/src/app/globals.css`), więc zmiana tych trzech wartości zmienia tonację całej aplikacji. Zmiana działa po odświeżeniu strony, bez przebudowy.
+Tonację całej aplikacji określają trzy kolory bazowe. Są zapisane w bazie jako motywy: administrator zarządza nimi w `/admin/themes`, a zalogowany użytkownik wybiera własny motyw w profilu (`/account`). Goście widzą motyw domyślny.
+
+Frontend podaje kolory jako arkusz `/theme.css`, generowany przy każdym żądaniu (`web/src/app/theme.css/route.ts`), a pozostałe kolory są z nich wyliczane w `web/src/app/globals.css`. Gdy API nie odpowiada, używane są kolory zapasowe z `web/src/shared/theme/default-theme.ts`.
