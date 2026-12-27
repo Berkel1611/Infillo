@@ -26,6 +26,7 @@ from apps.orders.services import (
     remove_item,
     set_item_quantity,
     ship_order,
+    start_payment,
 )
 
 # No permission_classes on most views: the project default is IsAuthenticated (a guest has no
@@ -127,6 +128,13 @@ class OrderDetailView(APIView):
             # Someone else's order and a missing one look the same: ids give nothing away
             raise AppError("ORDER_NOT_FOUND", 404)
         return Response(OrderSerializer(order).data)
+
+
+class PayOrderView(APIView):
+    """The buyer: where to go to pay for this order."""
+
+    def post(self, request: Request, order_id: int) -> Response:
+        return Response({"url": start_payment(request.user, order_id)})
 
 
 class PrintOrderView(APIView):

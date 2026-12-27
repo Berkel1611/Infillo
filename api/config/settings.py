@@ -181,6 +181,11 @@ SOCIALACCOUNT_AUTO_SIGNUP = True
 # Starting the flow with a GET is refused (it needs a POST with a CSRF token): this is the default
 SOCIALACCOUNT_LOGIN_ON_GET = False
 
+# --- Payments (Stripe, test mode only) ---
+# Empty means "not configured": the shop works, paying answers 503. See apps/orders/payments.py
+STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
+STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
+
 # JWT in a cookie: 8 h, no refresh token
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=8),

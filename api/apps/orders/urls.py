@@ -7,6 +7,7 @@ from apps.orders.views import (
     CartItemView,
     OrderDetailView,
     OrdersView,
+    PayOrderView,
     PrintOrderView,
     ShipOrderView,
 )
@@ -18,6 +19,7 @@ urlpatterns = [
     path("orders", OrdersView.as_view()),
     path("orders/all", AllOrdersView.as_view()),
     path("orders/<int:order_id>", OrderDetailView.as_view()),
+    path("orders/<int:order_id>/pay", PayOrderView.as_view()),
     path("orders/<int:order_id>/print", PrintOrderView.as_view()),
     path("orders/<int:order_id>/ship", ShipOrderView.as_view()),
 ]

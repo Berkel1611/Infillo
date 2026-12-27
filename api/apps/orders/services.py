@@ -16,6 +16,7 @@ from apps.catalog.services import Availability, variant_availability
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
 from apps.notifications.services import notify, notify_many
+from apps.orders import payments
 from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderItem
 from apps.orders.status_machine import TRANSITIONS, Action, target_status
 
@@ -347,3 +348,36 @@ def cancel_expired_order(order_id: int, session_id: str) -> bool:
         order.save(update_fields=["status", "updated_at"])
         _tell_customer(order)
     return True
+
+
+def start_payment(user, order_id: int) -> str:
+    """The address of the payment page for the buyer's own unpaid order. The order stays locked
+    while Stripe is asked, so two clicks cannot open two sessions and be paid twice."""
+    if not payments.is_configured():
+        raise AppError("PAYMENTS_NOT_CONFIGURED", 503)
+
+    with transaction.atomic():
+        order = (
+            Order.objects.select_for_update().filter(pk=order_id, user=user).first()
+        )  # only the buyer: for everyone else, administrators too, there is no such order
+        if order is None:
+            raise AppError("ORDER_NOT_FOUND", 404)
+        if order.status != Order.Status.AWAITING_PAYMENT:
+            raise AppError("ORDER_NOT_AWAITING_PAYMENT", 409)
+
+        if not order.stripe_session_id:
+            session = payments.create_session(order)
+            order.stripe_session_id = session.id
+            order.save(update_fields=["stripe_session_id", "updated_at"])
+            return session.url
+
+        session = payments.retrieve_session(order.stripe_session_id)
+        if session.status == "open":
+            return session.url
+        if session.status == "complete":  # paid, the webhook is still on its way
+            raise AppError("PAYMENT_PROCESSING", 409)
+
+    # Expired and we have not heard yet. Outside the block above: the refusal below would
+    # otherwise roll the cancellation back
+    cancel_expired_order(order_id, session.id)
+    raise AppError("ORDER_NOT_AWAITING_PAYMENT", 409)
