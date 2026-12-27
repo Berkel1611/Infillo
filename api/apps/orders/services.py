@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import F
+from django.utils import timezone
 
 from apps.accounts.models import ShippingAddress
 from apps.accounts.serializers import ShippingAddressSerializer
@@ -16,7 +17,7 @@ from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
 from apps.notifications.services import notify, notify_many
 from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderItem
-from apps.orders.status_machine import Action, target_status
+from apps.orders.status_machine import TRANSITIONS, Action, target_status
 
 User = get_user_model()
 
@@ -229,19 +230,19 @@ def place_order(
             save_shipping_address(user, **shipping)
         # Only what was ordered: a line that is not in this order must not disappear with it
         CartItem.objects.filter(pk__in=[item.pk for item in items]).delete()
-
-        admins = User.objects.filter(is_superuser=True, is_active=True).exclude(pk=user.pk)
-        notify_many(
-            admins,
-            Kind.ORDER_PLACED,
-            order_id=order.pk,
-            total=str(total),
-            customer_username=user.username,
-        )
     return order
 
 
 # --- order status ---
+
+
+def _tell_customer(order: Order, actor=None) -> None:
+    customer = order.user  # None after the account was deleted
+    if customer is None or not customer.is_active:
+        return
+    if actor is not None and customer.pk == actor.pk:
+        return  # nobody needs to be told what they just did
+    notify(customer, Kind.ORDER_STATUS_CHANGED, order_id=order.pk, status=order.status)
 
 
 def _change_status(actor, order_id: int, action: Action) -> Order:
@@ -264,10 +265,7 @@ def _change_status(actor, order_id: int, action: Action) -> Order:
 
         order.status = target_status(action, order.status)
         order.save(update_fields=["status", "updated_at"])  # auto_now needs to be listed
-
-        customer = order.user  # None after the account was deleted
-        if customer is not None and customer.is_active and customer.pk != actor.pk:
-            notify(customer, Kind.ORDER_STATUS_CHANGED, order_id=order.pk, status=order.status)
+        _tell_customer(order, actor)
     return order
 
 
@@ -279,3 +277,73 @@ def print_order(actor, order_id: int) -> Order:
 def ship_order(actor, order_id: int) -> Order:
     """printing -> shipped (administrators only)."""
     return _change_status(actor, order_id, Action.SHIP)
+
+
+# --- payment reports ---
+# Called with what the payment provider says. A report may come twice, late or for a session we
+# do not know, so whatever does not fit changes nothing and answers False instead of raising:
+# the provider must not keep resending something that will never apply.
+
+
+def _lock_reported_order(order_id: int, session_id: str, action: Action) -> Order | None:
+    """The order the report is about, locked, if `action` still applies to it."""
+    if not session_id:  # an order without a session has an empty one: never a match
+        return None
+    order = (
+        Order.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(pk=order_id, stripe_session_id=session_id)
+        .first()
+    )
+    if order is None or order.status not in TRANSITIONS[action]:
+        return None
+    return order
+
+
+def mark_order_paid(order_id: int, session_id: str, amount_total: int, currency: str) -> bool:
+    """awaiting_payment -> queued. `amount_total` is in grosze, as the provider counts."""
+    with transaction.atomic():
+        order = _lock_reported_order(order_id, session_id, Action.PAY)
+        if order is None or currency.lower() != "pln" or amount_total != int(order.total * 100):
+            return False
+
+        order.status = target_status(Action.PAY, order.status)
+        order.paid_at = timezone.now()
+        order.save(update_fields=["status", "paid_at", "updated_at"])
+
+        # Only now is there something to print, so only now do the administrators hear of it
+        buyer = order.user
+        admins = User.objects.filter(is_superuser=True, is_active=True)
+        params = {"order_id": order.pk, "total": str(order.total)}
+        if buyer is not None:
+            admins = admins.exclude(pk=buyer.pk)
+            params["customer_username"] = buyer.username
+        notify_many(admins, Kind.ORDER_PLACED, **params)
+        _tell_customer(order)
+    return True
+
+
+def cancel_expired_order(order_id: int, session_id: str) -> bool:
+    """awaiting_payment -> cancelled, and the reserved pieces go back to the shelf."""
+    with transaction.atomic():
+        order = _lock_reported_order(order_id, session_id, Action.EXPIRE)
+        if order is None:
+            return False
+
+        # variant is None once it was deleted from the catalog: nothing to put it back on
+        lines = list(order.items.filter(variant__isnull=False, stock_taken__gt=0))
+        # Same lock order as place_order (by id), so the two cannot deadlock
+        list(
+            ProductVariant.objects.select_for_update()
+            .filter(pk__in=[line.variant_id for line in lines])
+            .order_by("id")
+        )
+        for line in lines:
+            ProductVariant.objects.filter(pk=line.variant_id).update(
+                stock=F("stock") + line.stock_taken
+            )
+
+        order.status = target_status(Action.EXPIRE, order.status)
+        order.save(update_fields=["status", "updated_at"])
+        _tell_customer(order)
+    return True
