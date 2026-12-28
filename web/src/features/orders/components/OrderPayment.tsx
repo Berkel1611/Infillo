@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/shared/api/error-messages";
@@ -54,11 +54,19 @@ export function OrderPayment({ order, returned, waiting }: OrderPaymentProps) {
     message = "Płatność potwierdzona.";
   }
 
+  // Screen readers announce changes of a live region, not the text it appeared with, so the
+  // region is rendered empty first and filled a moment later
+  const [announced, setAnnounced] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setAnnounced(message ?? ""), 100);
+    return () => clearTimeout(timer);
+  }, [message]);
+
   return (
     <div className="flex flex-col items-start gap-3">
-      {/* Always in the page, so screen readers announce the text when it changes */}
-      <p aria-live="polite" className="empty:hidden">
-        {message}
+      {/* sr-only, not hidden: a hidden region is not watched by screen readers */}
+      <p aria-live="polite" className="empty:sr-only">
+        {announced}
       </p>
       {unpaid && !(returned && waiting) && (
         <Button onClick={pay} disabled={payOrder.isPending}>

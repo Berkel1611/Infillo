@@ -65,7 +65,8 @@ export function OrderDetailPage() {
   if (isPending) {
     return <PageSpinner />;
   }
-  if (isError) {
+  // A failed poll keeps the order we already have: only a first load that failed ends here
+  if (data === undefined) {
     return (
       <PageMessage
         icon={CloudAlertIcon}
