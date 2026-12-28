@@ -73,6 +73,15 @@ const messages: Record<string, string> = {
   ORDER_NOT_FOUND: "Nie znaleziono takiego zamówienia.",
   ORDER_NOT_QUEUED: "To zamówienie nie czeka już w kolejce do druku.",
   ORDER_NOT_PRINTING: "To zamówienie nie jest w trakcie drukowania.",
+  ORDER_NOT_AWAITING_PAYMENT: "To zamówienie nie czeka już na płatność.",
+  ORDER_TOTAL_TOO_LOW: "Najmniejsza kwota zamówienia to 2,00 zł.",
+  TOO_MANY_UNPAID_ORDERS:
+    "Masz już 3 nieopłacone zamówienia. Opłać któreś z nich albo poczekaj, aż wygasną.",
+  PAYMENT_PROCESSING:
+    "Płatność jest przetwarzana. Poczekaj chwilę i odśwież stronę.",
+  PAYMENT_PROVIDER_ERROR:
+    "Nie udało się połączyć z operatorem płatności. Spróbuj ponownie za chwilę.",
+  PAYMENTS_NOT_CONFIGURED: "Płatności są w tej instalacji wyłączone.",
   IMAGE_TOO_LARGE:
     "To zdjęcie jest za duże. Plik może mieć najwyżej 10 MB, a obraz 40 megapikseli.",
   UNSUPPORTED_IMAGE:

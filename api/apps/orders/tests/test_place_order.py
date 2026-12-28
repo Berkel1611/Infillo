@@ -13,7 +13,7 @@ from apps.catalog.models import Product, ProductVariant
 from apps.core.exceptions import AppError
 from apps.notifications.models import Notification
 from apps.orders.models import Cart, CartItem, Order, OrderItem
-from apps.orders.services import place_order
+from apps.orders.services import mark_order_paid, place_order
 
 pytestmark = pytest.mark.django_db
 
@@ -40,6 +40,19 @@ def assert_untouched(user, *variants_and_stock):
 # --- the happy path and the snapshot ---
 
 
+def test_stock_taken_is_what_left_the_shelf(
+    regular_user, variant, made_to_order_variant, profile_address, fill_cart
+):
+    ProductVariant.objects.filter(pk=made_to_order_variant.pk).update(stock=1)
+    fill_cart(regular_user, variant, 2)
+    fill_cart(regular_user, made_to_order_variant, 3)  # one from the shelf, two to be printed
+
+    order = place_order(regular_user)
+
+    taken = {row.variant_id: row.stock_taken for row in order.items.all()}
+    assert taken == {variant.id: 2, made_to_order_variant.id: 1}
+
+
 def test_places_order_with_snapshot(
     regular_user, variant, made_to_order_variant, profile_address, fill_cart
 ):
@@ -49,7 +62,7 @@ def test_places_order_with_snapshot(
 
     order = place_order(regular_user)
 
-    assert order.status == Order.Status.QUEUED
+    assert order.status == Order.Status.AWAITING_PAYMENT
     assert order.total == Decimal("40.00")
     assert order.user == regular_user
     assert order.recipient_name == "Jan Kowalski"
@@ -229,6 +242,24 @@ def test_insufficient_stock_rolls_everything_back(
     assert_untouched(regular_user, (variant, 2), (made_to_order_variant, 0))
 
 
+@pytest.mark.parametrize(("price", "accepted"), [("1.99", False), ("2.00", True)])
+def test_the_smallest_order_is_two_zloty(
+    regular_user, variant, profile_address, fill_cart, price, accepted
+):
+    """Stripe takes no smaller payment in PLN, so such an order could never be paid."""
+    ProductVariant.objects.filter(pk=variant.pk).update(price=Decimal(price))
+    fill_cart(regular_user, variant, 1)
+
+    if accepted:
+        place_order(regular_user)
+        assert Order.objects.count() == 1
+    else:
+        error = refusal(lambda: place_order(regular_user))
+        assert (error.error_code, error.status_code) == ("ORDER_TOTAL_TOO_LOW", 409)
+        assert error.params == {"minimum": "2.00"}
+        assert_untouched(regular_user, (variant, 5))
+
+
 def test_expected_total_mismatch_is_refused(regular_user, variant, profile_address, fill_cart):
     fill_cart(regular_user, variant, 2)  # 20.00 now, the customer saw 10.00
 
@@ -306,12 +337,22 @@ def make_admin(username: str, *, active: bool = True):
     return user
 
 
-def test_active_administrators_are_notified(regular_user, variant, profile_address, fill_cart):
+def pay(order):
+    """The payment report that makes the administrators hear about an order."""
+    Order.objects.filter(pk=order.pk).update(stripe_session_id="cs_test_1")
+    assert mark_order_paid(order.id, "cs_test_1", int(order.total * 100), "pln")
+
+
+def test_active_administrators_are_notified_once_paid(
+    regular_user, variant, profile_address, fill_cart
+):
     first, second = make_admin("admin1"), make_admin("admin2")
     make_admin("admin3", active=False)
     fill_cart(regular_user, variant, 1)
 
     order = place_order(regular_user)
+    assert not Notification.objects.filter(kind="ORDER_PLACED").exists()  # not paid yet
+    pay(order)
 
     recipients = {n.recipient_id for n in Notification.objects.filter(kind="ORDER_PLACED")}
     assert recipients == {first.id, second.id}
@@ -327,7 +368,7 @@ def test_the_buyer_is_not_notified_about_their_own_order(variant, fill_cart):
     buyer, other = make_admin("buyer"), make_admin("other")
     fill_cart(buyer, variant, 1)
 
-    place_order(buyer, address=ADDRESS)
+    pay(place_order(buyer, address=ADDRESS))
 
     recipients = {n.recipient_id for n in Notification.objects.filter(kind="ORDER_PLACED")}
     assert recipients == {other.id}

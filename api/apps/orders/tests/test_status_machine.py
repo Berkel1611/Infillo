@@ -4,16 +4,25 @@ from apps.core.exceptions import AppError
 from apps.orders.models import Order
 from apps.orders.status_machine import Action, target_status
 
-QUEUED, PRINTING, SHIPPED = Order.Status.QUEUED, Order.Status.PRINTING, Order.Status.SHIPPED
+AWAITING, QUEUED, PRINTING = (
+    Order.Status.AWAITING_PAYMENT,
+    Order.Status.QUEUED,
+    Order.Status.PRINTING,
+)
+SHIPPED, CANCELLED = Order.Status.SHIPPED, Order.Status.CANCELLED
 
 # The whole rulebook written out, independent of the implementation: (action, current) -> target
 ALLOWED = {
+    (Action.PAY, AWAITING): QUEUED,
+    (Action.EXPIRE, AWAITING): CANCELLED,
     (Action.PRINT, QUEUED): PRINTING,
     (Action.SHIP, PRINTING): SHIPPED,
 }
 
 # What a refused action answers (HTTP 409), by action
 REFUSAL_CODE = {
+    Action.PAY: "ORDER_NOT_AWAITING_PAYMENT",
+    Action.EXPIRE: "ORDER_NOT_AWAITING_PAYMENT",
     Action.PRINT: "ORDER_NOT_QUEUED",
     Action.SHIP: "ORDER_NOT_PRINTING",
 }
@@ -35,13 +44,13 @@ def test_forbidden_transition_is_a_409_with_the_actions_code(action, current):
 
 
 def test_every_pair_is_covered():
-    # 2 actions x 3 statuses: a new status or action must be added to the tables above
-    assert len(ALL_PAIRS) == 6
+    # 4 actions x 5 statuses: a new status or action must be added to the tables above
+    assert len(ALL_PAIRS) == 20
     assert set(ALLOWED) <= set(ALL_PAIRS)
 
 
 def test_there_is_no_way_back():
     # Statuses only move forward: no action leads into a status that comes earlier
-    order = [QUEUED, PRINTING, SHIPPED]
+    order = [AWAITING, QUEUED, PRINTING, SHIPPED, CANCELLED]
     for (_action, current), target in ALLOWED.items():
         assert order.index(target) > order.index(current)

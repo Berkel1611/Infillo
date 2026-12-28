@@ -35,7 +35,7 @@ import { Input } from "@/shared/ui/input";
 import { Label } from "@/shared/ui/label";
 import { Spinner } from "@/shared/ui/spinner";
 
-import { usePlaceOrder } from "../hooks";
+import { usePayOrder, usePlaceOrder } from "../hooks";
 
 const FIELDS: readonly Path<ShippingAddress>[] = [
   "street",
@@ -58,6 +58,7 @@ export function CheckoutPage() {
   // form then disappears, and callbacks of a mutation owned by an unmounted form would not run
   // (no toast, no redirect). This component stays mounted, so they always do.
   const placeOrder = usePlaceOrder();
+  const payOrder = usePayOrder();
 
   // After a successful order the cart is empty: wait for the navigation to the order instead
   // of flashing "empty cart" (the form stays mounted while the order is being sent)
@@ -117,6 +118,7 @@ export function CheckoutPage() {
       cart={cart.data}
       address={address.data}
       placeOrder={placeOrder}
+      payOrder={payOrder}
     />
   );
 }
@@ -125,9 +127,15 @@ type CheckoutFormProps = {
   cart: Cart;
   address: ShippingAddress | null;
   placeOrder: ReturnType<typeof usePlaceOrder>;
+  payOrder: ReturnType<typeof usePayOrder>;
 };
 
-function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
+function CheckoutForm({
+  cart,
+  address,
+  placeOrder,
+  payOrder,
+}: CheckoutFormProps) {
   const router = useRouter();
   const { data: user } = useCurrentUser();
   // The name is optional on the account but required to ship: it is the recipient
@@ -143,6 +151,21 @@ function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
     formState: { errors },
   } = useForm<ShippingAddress>({ defaultValues: address ?? EMPTY });
 
+  // The order exists from here on, so every failure leads to its page, which can retry
+  function payFor(orderId: number) {
+    payOrder.mutate(orderId, {
+      onSuccess: ({ url }) => {
+        // "Back" from the payment page should show the order, not this spent checkout
+        window.history.replaceState(null, "", `/orders/${orderId}`);
+        window.location.assign(url);
+      },
+      onError: (error) => {
+        toast.error(errorMessage(error));
+        router.push(`/orders/${orderId}`);
+      },
+    });
+  }
+
   function submit(data: ShippingAddress) {
     if (busy.current) {
       return;
@@ -156,7 +179,7 @@ function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
       {
         onSuccess: (order) => {
           toast.success("Zamówienie zostało złożone.");
-          router.push(`/orders/${order.id}`);
+          payFor(order.id);
         },
         onError: (error) => {
           if (!applyServerErrors(error, setError, FIELDS)) {
@@ -270,7 +293,7 @@ function CheckoutForm({ cart, address, placeOrder }: CheckoutFormProps) {
               {placeOrder.isPending && <Spinner data-icon="inline-start" />}
               {placeOrder.isPending
                 ? "Składanie zamówienia..."
-                : `Złóż zamówienie (${formatPrice(cart.total)})`}
+                : `Zamów i zapłać (${formatPrice(cart.total)})`}
             </Button>
           </FieldGroup>
         </form>

@@ -1,12 +1,14 @@
 from django.db.models import Sum
 from rest_framework import status
 from rest_framework.generics import GenericAPIView
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsAdmin
 from apps.core.exceptions import AppError
+from apps.orders import payments
 from apps.orders.models import Order
 from apps.orders.selectors import cart_view
 from apps.orders.serializers import (
@@ -21,11 +23,13 @@ from apps.orders.serializers import (
 )
 from apps.orders.services import (
     add_to_cart,
+    apply_payment_event,
     place_order,
     print_order,
     remove_item,
     set_item_quantity,
     ship_order,
+    start_payment,
 )
 
 # No permission_classes on most views: the project default is IsAuthenticated (a guest has no
@@ -127,6 +131,27 @@ class OrderDetailView(APIView):
             # Someone else's order and a missing one look the same: ids give nothing away
             raise AppError("ORDER_NOT_FOUND", 404)
         return Response(OrderSerializer(order).data)
+
+
+class PayOrderView(APIView):
+    """The buyer: where to go to pay for this order."""
+
+    def post(self, request: Request, order_id: int) -> Response:
+        return Response({"url": start_payment(request.user, order_id)})
+
+
+class StripeWebhookView(APIView):
+    """Called by Stripe's servers, not by a browser: no cookie to authenticate and nothing a
+    forged cross-site request could use. The signature is checked instead."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        # request.body, never request.data: the signature covers the exact bytes sent
+        event = payments.parse_event(request.body, request.headers.get("Stripe-Signature", ""))
+        apply_payment_event(event)
+        return Response({"received": True})
 
 
 class PrintOrderView(APIView):

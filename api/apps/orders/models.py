@@ -50,15 +50,20 @@ class Order(models.Model):
     history."""
 
     class Status(models.TextChoices):
-        QUEUED = "queued"  # placed, waiting to be printed
+        AWAITING_PAYMENT = "awaiting_payment"  # placed, stock reserved, not paid yet
+        QUEUED = "queued"  # paid, waiting to be printed
         PRINTING = "printing"
         SHIPPED = "shipped"
+        CANCELLED = "cancelled"  # never paid: the payment session expired, stock went back
 
     # SET_NULL: the order outlives the account (the copy below is all we need)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="orders"
     )
-    status = models.CharField(max_length=20, choices=Status, default=Status.QUEUED)
+    status = models.CharField(max_length=20, choices=Status, default=Status.AWAITING_PAYMENT)
+    # The Stripe Checkout Session of this order; empty until the customer first tries to pay
+    stripe_session_id = models.CharField(max_length=255, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
     total = models.DecimalField(max_digits=10, decimal_places=2)
     # Copy of the account name and the shipping address at the moment of ordering
     recipient_name = models.CharField(max_length=140)
@@ -92,6 +97,9 @@ class OrderItem(models.Model):
     unit_price = models.DecimalField(max_digits=8, decimal_places=2)
     made_to_order = models.BooleanField(default=False)
     quantity = models.PositiveSmallIntegerField()
+    # Pieces actually taken from the shelf, and so the number to put back on cancelling. Less
+    # than `quantity` for a made-to-order line with too little stock
+    stock_taken = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         ordering = ["id"]

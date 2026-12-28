@@ -2,7 +2,8 @@
 
 import { CloudAlertIcon, PackageSearchIcon } from "@hugeicons/core-free-icons";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { useCurrentUser } from "@/features/auth/hooks";
 import { formatPrice } from "@/features/catalog/availability";
@@ -15,7 +16,11 @@ import { Button } from "@/shared/ui/button";
 
 import { formatDateTime } from "../format-date";
 import { useOrder } from "../hooks";
+import { OrderPayment } from "./OrderPayment";
 import { OrderStatusBadge } from "./OrderStatusBadge";
+
+// How long we keep asking after the customer returns from the payment page
+const PAYMENT_WAIT_MS = 30_000;
 
 const backToList = (
   <Button render={<Link href="/orders" />} nativeButton={false}>
@@ -28,7 +33,20 @@ export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const orderId = positiveInt(id);
   const { data: viewer } = useCurrentUser();
-  const { data, error, isPending, isError, refetch } = useOrder(orderId);
+  const returned = useSearchParams().get("payment") === "success";
+  const [gaveUp, setGaveUp] = useState(false);
+  const waiting = returned && !gaveUp;
+  const { data, error, isPending, isError, refetch } = useOrder(orderId, {
+    waitForPayment: waiting,
+  });
+
+  useEffect(() => {
+    if (!returned) {
+      return;
+    }
+    const timer = setTimeout(() => setGaveUp(true), PAYMENT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [returned]);
 
   // Someone else's order and a missing one both answer 404: the page says the same for both
   if (
@@ -47,7 +65,8 @@ export function OrderDetailPage() {
   if (isPending) {
     return <PageSpinner />;
   }
-  if (isError) {
+  // A failed poll keeps the order we already have: only a first load that failed ends here
+  if (data === undefined) {
     return (
       <PageMessage
         icon={CloudAlertIcon}
@@ -70,6 +89,11 @@ export function OrderDetailPage() {
           <span>Złożone {formatDateTime(order.created_at)}</span>
         </div>
       </header>
+
+      {/* Only the buyer pays: an administrator just sees the status */}
+      {viewer !== undefined && order.user?.id === viewer?.id && (
+        <OrderPayment order={order} returned={returned} waiting={waiting} />
+      )}
 
       <section aria-labelledby="items-heading" className="flex flex-col gap-3">
         <h2 id="items-heading" className="text-xl font-semibold">

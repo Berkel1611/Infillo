@@ -1,11 +1,14 @@
 """Cart rules. The cart reserves nothing: it only refuses what can never be bought, and the real
 stock check happens again, under a row lock, when the order is placed."""
 
+import logging
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import F
+from django.utils import timezone
 
 from apps.accounts.models import ShippingAddress
 from apps.accounts.serializers import ShippingAddressSerializer
@@ -15,10 +18,19 @@ from apps.catalog.services import Availability, variant_availability
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
 from apps.notifications.services import notify, notify_many
+from apps.orders import payments
 from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderItem
-from apps.orders.status_machine import Action, target_status
+from apps.orders.status_machine import TRANSITIONS, Action, target_status
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
+
+# Every unpaid order holds its pieces, so one account may not collect them without limit
+MAX_UNPAID_ORDERS = 3
+# Stripe's smallest charge in PLN: a smaller order could never be paid
+MIN_ORDER_TOTAL = Decimal("2.00")
+# An order that never got a payment page is given up after this long
+ABANDONED_AFTER = timedelta(minutes=60)
 
 
 def get_or_create_cart(user) -> Cart:
@@ -143,6 +155,11 @@ def _variant_label(variant: ProductVariant) -> str:
     return " / ".join(part for part in (variant.color, variant.material, variant.size) if part)
 
 
+def _taken_from_stock(variant: ProductVariant, quantity: int) -> int:
+    """Made to order: take what is on the shelf, never go below zero (the rest is printed)."""
+    return min(quantity, variant.stock) if variant.made_to_order else quantity
+
+
 def place_order(
     user,
     *,
@@ -162,6 +179,10 @@ def place_order(
         items = list(cart.items.all()) if cart is not None else []
         if not items:
             raise AppError("CART_EMPTY", 400)
+        # Counted under the cart lock, so two requests at once cannot both pass
+        unpaid = Order.objects.filter(user=user, status=Order.Status.AWAITING_PAYMENT)
+        if unpaid.count() >= MAX_UNPAID_ORDERS:
+            raise AppError("TOO_MANY_UNPAID_ORDERS", 409, limit=MAX_UNPAID_ORDERS)
         shipping = _resolve_address(user, address)
         # The order keeps a copy of the recipient's full name. The names are optional on the
         # account (social login may bring none), so both are required here, before anything is
@@ -193,6 +214,8 @@ def place_order(
         total = sum((v.price * i.quantity for i, v in lines), Decimal("0.00"))
         if expected_total is not None and expected_total != total:
             raise AppError("CART_TOTAL_CHANGED", 409, total=str(total))
+        if total < MIN_ORDER_TOTAL:
+            raise AppError("ORDER_TOTAL_TOO_LOW", 409, minimum=str(MIN_ORDER_TOTAL))
 
         order = Order.objects.create(
             user=user,
@@ -210,12 +233,12 @@ def place_order(
                 unit_price=variant.price,
                 made_to_order=variant.made_to_order,
                 quantity=item.quantity,
+                stock_taken=_taken_from_stock(variant, item.quantity),
             )
             for item, variant in lines
         )
         for item, variant in lines:
-            # Made to order: take what is on the shelf, never go below zero (the rest is printed)
-            taken = min(item.quantity, variant.stock) if variant.made_to_order else item.quantity
+            taken = _taken_from_stock(variant, item.quantity)
             if taken:
                 # F() makes the database do the subtraction: no read-modify-write of our own
                 ProductVariant.objects.filter(pk=variant.pk).update(stock=F("stock") - taken)
@@ -224,19 +247,19 @@ def place_order(
             save_shipping_address(user, **shipping)
         # Only what was ordered: a line that is not in this order must not disappear with it
         CartItem.objects.filter(pk__in=[item.pk for item in items]).delete()
-
-        admins = User.objects.filter(is_superuser=True, is_active=True).exclude(pk=user.pk)
-        notify_many(
-            admins,
-            Kind.ORDER_PLACED,
-            order_id=order.pk,
-            total=str(total),
-            customer_username=user.username,
-        )
     return order
 
 
 # --- order status ---
+
+
+def _tell_customer(order: Order, actor=None) -> None:
+    customer = order.user  # None after the account was deleted
+    if customer is None or not customer.is_active:
+        return
+    if actor is not None and customer.pk == actor.pk:
+        return  # nobody needs to be told what they just did
+    notify(customer, Kind.ORDER_STATUS_CHANGED, order_id=order.pk, status=order.status)
 
 
 def _change_status(actor, order_id: int, action: Action) -> Order:
@@ -259,10 +282,7 @@ def _change_status(actor, order_id: int, action: Action) -> Order:
 
         order.status = target_status(action, order.status)
         order.save(update_fields=["status", "updated_at"])  # auto_now needs to be listed
-
-        customer = order.user  # None after the account was deleted
-        if customer is not None and customer.is_active and customer.pk != actor.pk:
-            notify(customer, Kind.ORDER_STATUS_CHANGED, order_id=order.pk, status=order.status)
+        _tell_customer(order, actor)
     return order
 
 
@@ -274,3 +294,181 @@ def print_order(actor, order_id: int) -> Order:
 def ship_order(actor, order_id: int) -> Order:
     """printing -> shipped (administrators only)."""
     return _change_status(actor, order_id, Action.SHIP)
+
+
+# --- payment reports ---
+# Called with what the payment provider says. A report may come twice, late or for a session we
+# do not know, so whatever does not fit changes nothing and answers False instead of raising:
+# the provider must not keep resending something that will never apply.
+
+
+def _lock_reported_order(order_id: int, session_id: str, action: Action) -> Order | None:
+    """The order the report is about, locked, if `action` still applies to it."""
+    if not session_id:  # an order without a session has an empty one: never a match
+        return None
+    order = (
+        Order.objects.select_for_update(of=("self",))
+        .select_related("user")
+        .filter(pk=order_id, stripe_session_id=session_id)
+        .first()
+    )
+    if order is None or order.status not in TRANSITIONS[action]:
+        return None
+    return order
+
+
+def mark_order_paid(order_id: int, session_id: str, amount_total: int, currency: str) -> bool:
+    """awaiting_payment -> queued. `amount_total` is in grosze, as the provider counts."""
+    with transaction.atomic():
+        order = _lock_reported_order(order_id, session_id, Action.PAY)
+        if order is None or currency.lower() != "pln" or amount_total != int(order.total * 100):
+            return False
+
+        order.status = target_status(Action.PAY, order.status)
+        order.paid_at = timezone.now()
+        order.save(update_fields=["status", "paid_at", "updated_at"])
+
+        # Only now is there something to print, so only now do the administrators hear of it
+        buyer = order.user
+        admins = User.objects.filter(is_superuser=True, is_active=True)
+        params = {"order_id": order.pk, "total": str(order.total)}
+        if buyer is not None:
+            admins = admins.exclude(pk=buyer.pk)
+            params["customer_username"] = buyer.username
+        notify_many(admins, Kind.ORDER_PLACED, **params)
+        _tell_customer(order)
+    return True
+
+
+def cancel_expired_order(order_id: int, session_id: str) -> bool:
+    """awaiting_payment -> cancelled, and the reserved pieces go back to the shelf."""
+    with transaction.atomic():
+        order = _lock_reported_order(order_id, session_id, Action.EXPIRE)
+        if order is None:
+            return False
+        _cancel_and_restock(order)
+    return True
+
+
+def _cancel_and_restock(order: Order) -> None:
+    """For an order already locked by the caller, inside its transaction."""
+    # variant is None once it was deleted from the catalog: nothing to put it back on
+    lines = list(order.items.filter(variant__isnull=False, stock_taken__gt=0))
+    # Same lock order as place_order (by id), so the two cannot deadlock
+    list(
+        ProductVariant.objects.select_for_update()
+        .filter(pk__in=[line.variant_id for line in lines])
+        .order_by("id")
+    )
+    for line in lines:
+        ProductVariant.objects.filter(pk=line.variant_id).update(
+            stock=F("stock") + line.stock_taken
+        )
+
+    order.status = target_status(Action.EXPIRE, order.status)
+    order.save(update_fields=["status", "updated_at"])
+    _tell_customer(order)
+
+
+def start_payment(user, order_id: int) -> str:
+    """The address of the payment page for the buyer's own unpaid order. The order stays locked
+    while Stripe is asked, so two clicks cannot open two sessions and be paid twice."""
+    if not payments.is_configured():
+        raise AppError("PAYMENTS_NOT_CONFIGURED", 503)
+
+    with transaction.atomic():
+        order = (
+            Order.objects.select_for_update().filter(pk=order_id, user=user).first()
+        )  # only the buyer: for everyone else, administrators too, there is no such order
+        if order is None:
+            raise AppError("ORDER_NOT_FOUND", 404)
+        if order.status != Order.Status.AWAITING_PAYMENT:
+            raise AppError("ORDER_NOT_AWAITING_PAYMENT", 409)
+
+        if not order.stripe_session_id:
+            session = payments.create_session(order)
+            order.stripe_session_id = session.id
+            order.save(update_fields=["stripe_session_id", "updated_at"])
+            return session.url
+
+        session = payments.retrieve_session(order.stripe_session_id)
+        if session.status == "open":
+            return session.url
+        if session.status == "complete":  # paid, the webhook is still on its way
+            raise AppError("PAYMENT_PROCESSING", 409)
+
+    # Expired and we have not heard yet. Outside the block above: the refusal below would
+    # otherwise roll the cancellation back
+    cancel_expired_order(order_id, session.id)
+    raise AppError("ORDER_NOT_AWAITING_PAYMENT", 409)
+
+
+def _cancel_abandoned_order(order_id: int) -> bool:
+    """Cancels an old unpaid order that has no payment session, so no report about it can come."""
+    with transaction.atomic():
+        # The filter is repeated under the lock: start_payment may have just opened a session
+        order = (
+            Order.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=order_id, stripe_session_id="", status=Order.Status.AWAITING_PAYMENT)
+            .first()
+        )
+        if order is None:
+            return False
+        _cancel_and_restock(order)
+    return True
+
+
+def reconcile_unpaid_orders() -> dict[str, int]:
+    """Settles the unpaid orders that no webhook will: the abandoned ones are cancelled, and for
+    those with a session Stripe is asked what happened (a report may have been lost)."""
+    counts = {"paid": 0, "cancelled": 0, "failed": 0}
+    deadline = timezone.now() - ABANDONED_AFTER
+    unpaid = list(
+        Order.objects.filter(status=Order.Status.AWAITING_PAYMENT)
+        .values_list("pk", "stripe_session_id", "created_at")
+        .order_by("pk")
+    )
+    for order_id, session_id, created_at in unpaid:
+        if not session_id:
+            if created_at < deadline and _cancel_abandoned_order(order_id):
+                counts["cancelled"] += 1
+            continue
+        if not payments.is_configured():
+            continue
+        try:
+            session = payments.retrieve_session(session_id)
+        except AppError:
+            counts["failed"] += 1
+            continue
+        if session.status == "expired":
+            if cancel_expired_order(order_id, session_id):
+                counts["cancelled"] += 1
+        elif session.payment_status == "paid":
+            if mark_order_paid(order_id, session_id, session.amount_total, session.currency):
+                counts["paid"] += 1
+            else:
+                logger.warning("Paid session does not match order %s", order_id)
+                counts["failed"] += 1
+    return counts
+
+
+def apply_payment_event(event: dict) -> None:
+    """Acts on a verified Stripe event. Events about anything else are ignored: the account may
+    send many kinds, and an error answer would only make Stripe send them again."""
+    kind = event.get("type")
+    if kind not in ("checkout.session.completed", "checkout.session.expired"):
+        return
+    session = event["data"]["object"]
+    order_id = str((session.get("metadata") or {}).get("order_id", ""))
+    if not order_id.isdigit():
+        return
+
+    if kind == "checkout.session.expired":
+        cancel_expired_order(int(order_id), session["id"])
+    elif session.get("payment_status") == "paid":
+        paid = mark_order_paid(
+            int(order_id), session["id"], session["amount_total"], session["currency"]
+        )
+        if not paid:  # usually a repeated delivery; otherwise money without an order to match
+            logger.warning("Payment report ignored for order %s", order_id)

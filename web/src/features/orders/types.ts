@@ -1,4 +1,5 @@
-export type OrderStatus = "queued" | "printing" | "shipped";
+export type OrderStatus =
+  "awaiting_payment" | "queued" | "printing" | "shipped" | "cancelled";
 
 /** A line of `GET /orders` (the customer's list). */
 export type OrderRow = {

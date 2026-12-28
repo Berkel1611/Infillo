@@ -30,8 +30,8 @@ import { OrderStatusBadge } from "./OrderStatusBadge";
 
 const STATUSES = Object.keys(orderStatusLabels) as OrderStatus[];
 
-/** The administrator's list of every order, with the two steps of the flow:
- *  queued -> printing -> shipped (there is no way back and no cancelling). */
+/** The administrator's list of every order, with the two steps of their part of the flow:
+ *  queued -> printing -> shipped. Payment and cancelling happen on their own. */
 export function AdminOrdersPage() {
   const [query, setQuery] = useState<AdminOrdersQuery>({
     status: null,
@@ -179,7 +179,8 @@ export function AdminOrdersPage() {
                       <OrderStatusBadge status={order.status} />
                     </TableCell>
                     <TableCell>
-                      {order.status === "shipped" ? (
+                      {order.status !== "queued" &&
+                      order.status !== "printing" ? (
                         <span className="text-muted-foreground">
                           <span aria-hidden>—</span>
                           <span className="sr-only">Brak dostępnych akcji</span>
