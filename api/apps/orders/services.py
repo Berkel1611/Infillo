@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 # Every unpaid order holds its pieces, so one account may not collect them without limit
 MAX_UNPAID_ORDERS = 3
+# Stripe's smallest charge in PLN: a smaller order could never be paid
+MIN_ORDER_TOTAL = Decimal("2.00")
 # An order that never got a payment page is given up after this long
 ABANDONED_AFTER = timedelta(minutes=60)
 
@@ -212,6 +214,8 @@ def place_order(
         total = sum((v.price * i.quantity for i, v in lines), Decimal("0.00"))
         if expected_total is not None and expected_total != total:
             raise AppError("CART_TOTAL_CHANGED", 409, total=str(total))
+        if total < MIN_ORDER_TOTAL:
+            raise AppError("ORDER_TOTAL_TOO_LOW", 409, minimum=str(MIN_ORDER_TOTAL))
 
         order = Order.objects.create(
             user=user,

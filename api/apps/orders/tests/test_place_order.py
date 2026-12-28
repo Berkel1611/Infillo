@@ -242,6 +242,24 @@ def test_insufficient_stock_rolls_everything_back(
     assert_untouched(regular_user, (variant, 2), (made_to_order_variant, 0))
 
 
+@pytest.mark.parametrize(("price", "accepted"), [("1.99", False), ("2.00", True)])
+def test_the_smallest_order_is_two_zloty(
+    regular_user, variant, profile_address, fill_cart, price, accepted
+):
+    """Stripe takes no smaller payment in PLN, so such an order could never be paid."""
+    ProductVariant.objects.filter(pk=variant.pk).update(price=Decimal(price))
+    fill_cart(regular_user, variant, 1)
+
+    if accepted:
+        place_order(regular_user)
+        assert Order.objects.count() == 1
+    else:
+        error = refusal(lambda: place_order(regular_user))
+        assert (error.error_code, error.status_code) == ("ORDER_TOTAL_TOO_LOW", 409)
+        assert error.params == {"minimum": "2.00"}
+        assert_untouched(regular_user, (variant, 5))
+
+
 def test_expected_total_mismatch_is_refused(regular_user, variant, profile_address, fill_cart):
     fill_cart(regular_user, variant, 2)  # 20.00 now, the customer saw 10.00
 
