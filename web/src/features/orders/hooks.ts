@@ -30,12 +30,17 @@ export function useOrders(page: number) {
   });
 }
 
-/** `id` null (a malformed address) means "do not ask". */
-export function useOrder(id: number | null) {
+/** `id` null (a malformed address) means "do not ask". With `waitForPayment` an unpaid order
+ *  is asked about again every 2 s: the payment is reported to the server, not to the browser. */
+export function useOrder(id: number | null, { waitForPayment = false } = {}) {
   return useQuery({
     queryKey: orderKeys.detail(id ?? 0),
     queryFn: () => ordersApi.get(id as number),
     enabled: id !== null,
+    refetchInterval: (query) =>
+      waitForPayment && query.state.data?.status === "awaiting_payment"
+        ? 2000
+        : false,
   });
 }
 
@@ -64,6 +69,18 @@ export function usePlaceOrder() {
       void queryClient.invalidateQueries({ queryKey: orderKeys.all });
       void queryClient.invalidateQueries({ queryKey: catalogKeys.products });
       void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+    },
+  });
+}
+
+export function usePayOrder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => ordersApi.pay(id),
+    // A refusal means our copy is stale: paid meanwhile, or cancelled and the stock returned
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: orderKeys.all });
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.products });
     },
   });
 }

@@ -21,6 +21,8 @@ export const ordersApi = {
   place: (input: PlaceOrderInput) => api.post<Order>("/orders", input),
   list: (page: number) => api.get<Page<OrderRow>>(`/orders?page=${page}`),
   get: (id: number) => api.get<Order>(`/orders/${id}`),
+  /** The address of the payment page for an unpaid order of the current user. */
+  pay: (id: number) => api.post<{ url: string }>(`/orders/${id}/pay`),
   /** Administrators only. */
   listAll: (query: AdminOrdersQuery) =>
     api.get<Page<AdminOrderRow>>(`/orders/all?${adminParams(query)}`),
