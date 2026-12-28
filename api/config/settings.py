@@ -186,6 +186,13 @@ SOCIALACCOUNT_LOGIN_ON_GET = False
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", default="")
 
+# --- E-mail (development: Mailpit from Docker Compose) ---
+EMAIL_HOST = env("EMAIL_HOST", default="localhost")
+EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="Infillo <sklep@infillo.test>")
+# The customer's request waits for the mail server, so not for long
+EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", default=5)
+
 # JWT in a cookie: 8 h, no refresh token
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(hours=8),
