@@ -176,7 +176,8 @@ def test_the_session_charges_what_the_order_says(order, variant, monkeypatch):
 
     assert session.id == "cs_test_9"
     assert sent["mode"] == "payment"
-    assert sent["payment_method_types"] == ["card"]
+    assert sent["allowed_payment_method_types"] == ["card"]
+    assert "payment_method_types" not in sent  # rejected since API 2026-09-30.endive
     assert sent["line_items"] == [
         {
             "price_data": {

@@ -73,7 +73,7 @@ def create_session(order: Order) -> CheckoutSession:
     order_page = f"{settings.FRONTEND_URL}/orders/{order.pk}"
     params = {
         "mode": "payment",
-        "payment_method_types": ["card"],
+        "allowed_payment_method_types": ["card"],
         "line_items": [_line_item(item) for item in order.items.all()],
         "metadata": {"order_id": str(order.pk)},
         "success_url": f"{order_page}?payment=success",
