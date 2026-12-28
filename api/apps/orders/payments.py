@@ -29,6 +29,8 @@ class CheckoutSession:
     url: str | None  # only an open session has one
     status: str  # "open", "complete" or "expired"
     payment_status: str
+    amount_total: int | None = None  # in grosze
+    currency: str | None = None
 
 
 def is_configured() -> bool:
@@ -51,7 +53,14 @@ def _call(function, *args) -> CheckoutSession:
         # The type only: the message of an authentication error quotes part of the key
         logger.warning("Stripe call failed: %s", type(error).__name__)
         raise AppError("PAYMENT_PROVIDER_ERROR", 502) from error
-    return CheckoutSession(session.id, session.url, session.status, session.payment_status)
+    return CheckoutSession(
+        session.id,
+        session.url,
+        session.status,
+        session.payment_status,
+        session.amount_total,
+        session.currency,
+    )
 
 
 def _line_item(item: OrderItem) -> dict:

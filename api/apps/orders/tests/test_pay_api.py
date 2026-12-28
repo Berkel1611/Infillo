@@ -166,7 +166,12 @@ def test_the_session_charges_what_the_order_says(order, variant, monkeypatch):
     def create(params):
         sent.update(params)
         return SimpleNamespace(
-            id="cs_test_9", url="https://pay.example/9", status="open", payment_status="unpaid"
+            id="cs_test_9",
+            url="https://pay.example/9",
+            status="open",
+            payment_status="unpaid",
+            amount_total=2000,
+            currency="pln",
         )
 
     fake_client(monkeypatch, create)
@@ -198,7 +203,9 @@ def test_the_session_lives_31_minutes(order, monkeypatch):
 
     def create(params):
         sent.update(params)
-        return SimpleNamespace(id="cs", url="u", status="open", payment_status="unpaid")
+        return SimpleNamespace(
+            id="cs", url="u", status="open", payment_status="unpaid", amount_total=1, currency="pln"
+        )
 
     fake_client(monkeypatch, create)
     monkeypatch.setattr(payments.time, "time", lambda: 1_000_000.0)

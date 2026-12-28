@@ -74,6 +74,8 @@ const messages: Record<string, string> = {
   ORDER_NOT_QUEUED: "To zamówienie nie czeka już w kolejce do druku.",
   ORDER_NOT_PRINTING: "To zamówienie nie jest w trakcie drukowania.",
   ORDER_NOT_AWAITING_PAYMENT: "To zamówienie nie czeka już na płatność.",
+  TOO_MANY_UNPAID_ORDERS:
+    "Masz już 3 nieopłacone zamówienia. Opłać któreś z nich albo poczekaj, aż wygasną.",
   PAYMENT_PROCESSING:
     "Płatność jest przetwarzana. Poczekaj chwilę i odśwież stronę.",
   PAYMENT_PROVIDER_ERROR:

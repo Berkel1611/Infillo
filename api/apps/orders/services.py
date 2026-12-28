@@ -2,6 +2,7 @@
 stock check happens again, under a row lock, when the order is placed."""
 
 import logging
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -23,6 +24,11 @@ from apps.orders.status_machine import TRANSITIONS, Action, target_status
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+# Every unpaid order holds its pieces, so one account may not collect them without limit
+MAX_UNPAID_ORDERS = 3
+# An order that never got a payment page is given up after this long
+ABANDONED_AFTER = timedelta(minutes=60)
 
 
 def get_or_create_cart(user) -> Cart:
@@ -171,6 +177,10 @@ def place_order(
         items = list(cart.items.all()) if cart is not None else []
         if not items:
             raise AppError("CART_EMPTY", 400)
+        # Counted under the cart lock, so two requests at once cannot both pass
+        unpaid = Order.objects.filter(user=user, status=Order.Status.AWAITING_PAYMENT)
+        if unpaid.count() >= MAX_UNPAID_ORDERS:
+            raise AppError("TOO_MANY_UNPAID_ORDERS", 409, limit=MAX_UNPAID_ORDERS)
         shipping = _resolve_address(user, address)
         # The order keeps a copy of the recipient's full name. The names are optional on the
         # account (social login may bring none), so both are required here, before anything is
@@ -332,24 +342,28 @@ def cancel_expired_order(order_id: int, session_id: str) -> bool:
         order = _lock_reported_order(order_id, session_id, Action.EXPIRE)
         if order is None:
             return False
-
-        # variant is None once it was deleted from the catalog: nothing to put it back on
-        lines = list(order.items.filter(variant__isnull=False, stock_taken__gt=0))
-        # Same lock order as place_order (by id), so the two cannot deadlock
-        list(
-            ProductVariant.objects.select_for_update()
-            .filter(pk__in=[line.variant_id for line in lines])
-            .order_by("id")
-        )
-        for line in lines:
-            ProductVariant.objects.filter(pk=line.variant_id).update(
-                stock=F("stock") + line.stock_taken
-            )
-
-        order.status = target_status(Action.EXPIRE, order.status)
-        order.save(update_fields=["status", "updated_at"])
-        _tell_customer(order)
+        _cancel_and_restock(order)
     return True
+
+
+def _cancel_and_restock(order: Order) -> None:
+    """For an order already locked by the caller, inside its transaction."""
+    # variant is None once it was deleted from the catalog: nothing to put it back on
+    lines = list(order.items.filter(variant__isnull=False, stock_taken__gt=0))
+    # Same lock order as place_order (by id), so the two cannot deadlock
+    list(
+        ProductVariant.objects.select_for_update()
+        .filter(pk__in=[line.variant_id for line in lines])
+        .order_by("id")
+    )
+    for line in lines:
+        ProductVariant.objects.filter(pk=line.variant_id).update(
+            stock=F("stock") + line.stock_taken
+        )
+
+    order.status = target_status(Action.EXPIRE, order.status)
+    order.save(update_fields=["status", "updated_at"])
+    _tell_customer(order)
 
 
 def start_payment(user, order_id: int) -> str:
@@ -383,6 +397,56 @@ def start_payment(user, order_id: int) -> str:
     # otherwise roll the cancellation back
     cancel_expired_order(order_id, session.id)
     raise AppError("ORDER_NOT_AWAITING_PAYMENT", 409)
+
+
+def _cancel_abandoned_order(order_id: int) -> bool:
+    """Cancels an old unpaid order that has no payment session, so no report about it can come."""
+    with transaction.atomic():
+        # The filter is repeated under the lock: start_payment may have just opened a session
+        order = (
+            Order.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(pk=order_id, stripe_session_id="", status=Order.Status.AWAITING_PAYMENT)
+            .first()
+        )
+        if order is None:
+            return False
+        _cancel_and_restock(order)
+    return True
+
+
+def reconcile_unpaid_orders() -> dict[str, int]:
+    """Settles the unpaid orders that no webhook will: the abandoned ones are cancelled, and for
+    those with a session Stripe is asked what happened (a report may have been lost)."""
+    counts = {"paid": 0, "cancelled": 0, "failed": 0}
+    deadline = timezone.now() - ABANDONED_AFTER
+    unpaid = list(
+        Order.objects.filter(status=Order.Status.AWAITING_PAYMENT)
+        .values_list("pk", "stripe_session_id", "created_at")
+        .order_by("pk")
+    )
+    for order_id, session_id, created_at in unpaid:
+        if not session_id:
+            if created_at < deadline and _cancel_abandoned_order(order_id):
+                counts["cancelled"] += 1
+            continue
+        if not payments.is_configured():
+            continue
+        try:
+            session = payments.retrieve_session(session_id)
+        except AppError:
+            counts["failed"] += 1
+            continue
+        if session.status == "expired":
+            if cancel_expired_order(order_id, session_id):
+                counts["cancelled"] += 1
+        elif session.payment_status == "paid":
+            if mark_order_paid(order_id, session_id, session.amount_total, session.currency):
+                counts["paid"] += 1
+            else:
+                logger.warning("Paid session does not match order %s", order_id)
+                counts["failed"] += 1
+    return counts
 
 
 def apply_payment_event(event: dict) -> None:
