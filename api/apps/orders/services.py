@@ -18,7 +18,7 @@ from apps.catalog.services import Availability, variant_availability
 from apps.core.exceptions import AppError
 from apps.notifications.kinds import Kind
 from apps.notifications.services import notify, notify_many
-from apps.orders import payments
+from apps.orders import emails, payments
 from apps.orders.models import MAX_LINE_QUANTITY, Cart, CartItem, Order, OrderItem
 from apps.orders.status_machine import TRANSITIONS, Action, target_status
 
@@ -247,6 +247,10 @@ def place_order(
             save_shipping_address(user, **shipping)
         # Only what was ordered: a line that is not in this order must not disappear with it
         CartItem.objects.filter(pk__in=[item.pk for item in items]).delete()
+        # After the commit: a sent e-mail cannot be rolled back. robust: a broken mail server is
+        # logged and does not turn a placed order into an error. A lambda, not partial: Django
+        # names the callback in that log message
+        transaction.on_commit(lambda: emails.send_order_placed(order), robust=True)
     return order
 
 
