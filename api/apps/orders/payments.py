@@ -103,6 +103,7 @@ def parse_event(payload: bytes, signature: str) -> dict:
         raise AppError("PAYMENTS_NOT_CONFIGURED", 503)
     try:
         stripe.Webhook.construct_event(payload, signature, settings.STRIPE_WEBHOOK_SECRET)
-    except (ValueError, stripe.SignatureVerificationError) as error:
+    # TypeError: the library raises it for a header with non-ASCII characters
+    except (ValueError, TypeError, stripe.SignatureVerificationError) as error:
         raise AppError("INVALID_SIGNATURE", 400) from error
     return json.loads(payload)  # plain dicts; the library's objects have no .get()

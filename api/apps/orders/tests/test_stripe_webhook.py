@@ -100,8 +100,9 @@ def test_an_expired_session_cancels_the_order(order, variant):
         lambda body: signature(body, secret="whsec_other"),
         lambda body: signature(body + " "),  # the body was changed after signing
         lambda body: signature(body, age=3600),  # an old delivery replayed
+        lambda body: f"t={int(time.time())},v1=\xe9",  # the library raises TypeError on this
     ],
-    ids=["missing", "garbage", "wrong-secret", "changed-body", "too-old"],
+    ids=["missing", "garbage", "wrong-secret", "changed-body", "too-old", "non-ascii"],
 )
 def test_a_bad_signature_is_refused_and_changes_nothing(order, header):
     body = event(order.id)

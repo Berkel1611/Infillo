@@ -151,6 +151,23 @@ def test_a_provider_failure_changes_nothing(login, regular_user, order, monkeypa
     assert (order.status, order.stripe_session_id) == (Order.Status.AWAITING_PAYMENT, "")
 
 
+def test_a_failed_lookup_keeps_the_session(login, regular_user, order, provider, monkeypatch):
+    """With a session already open, a Stripe outage must not lead to a second one."""
+    with_session(order, provider, "open")
+
+    def fail(session_id):
+        raise AppError("PAYMENT_PROVIDER_ERROR", 502)
+
+    monkeypatch.setattr(payments, "retrieve_session", fail)
+
+    response = pay(login(regular_user), order)
+
+    assert (response.status_code, code(response)) == (502, "PAYMENT_PROVIDER_ERROR")
+    order.refresh_from_db()
+    assert (order.status, order.stripe_session_id) == (Order.Status.AWAITING_PAYMENT, OPEN.id)
+    assert provider.created == []
+
+
 # --- what goes to Stripe ---
 
 
